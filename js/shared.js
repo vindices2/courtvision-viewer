@@ -1,7 +1,7 @@
 /* The shared page: finished games on a plain web host, without the server.
  *
  * scripts/publish_page.py loads this before app.js. It
- *   1. unlocks the published files with the key in the link (#key=...),
+ *   1. unlocks the published files with the short key in the link (#key=...),
  *   2. answers app.js's questions to the server from them,
  *   3. plays the game from YouTube behind the parts of <video> that app.js uses,
  *   4. lists the games on the first page, and a game's quarters on its own page,
@@ -18,10 +18,10 @@
   /* ------------------------------------------------- 1. the locked files */
   const fromBase64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (sign) => sign.charCodeAt(0));
 
-  // a link holds the key itself or 16 characters that open the file with the key
+  // a link holds 16 characters that open the file with the key; the key itself no longer opens the page
   const secret = (async () => {
     const said = link().get("key") || "";
-    if (said.length !== 16) return fromBase64(said);
+    if (said.length !== 16) throw new Error("no short key");
     const short = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`courtvision-viewer ${said}`));
     return fromBase64(await unlock("link.bin", short));
   })();
@@ -570,8 +570,10 @@
     try {
       ({ games, clips } = await contents);
     } catch (_) {
+      const said = link().get("key") || "";
       document.body.classList.add("locked");
-      list.innerHTML = `<p class="hint">${link().get("key") ? "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요." : "이 페이지는 공유 링크로만 열 수 있습니다."}</p>`;
+      list.innerHTML = `<p class="hint">${!said ? "이 페이지는 공유 링크로만 열 수 있습니다." : said.length > 42 ? "이 링크는 더 이상 쓰지 않습니다. 새 링크를 받아 주세요."
+        : "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요."}</p>`;
       return;
     }
     document.addEventListener("job-opened", (event) => {

@@ -133,6 +133,7 @@
     "이 영상은 여기서 재생할 수 없습니다.": "This video cannot be played here.",
     "경기 전체": "Whole game",
     "아직 분석하지 않았습니다": "Not analyzed yet",
+    "이 링크는 더 이상 쓰지 않습니다. 새 링크를 받아 주세요.": "This link is no longer used. Ask for the new one.",
     "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요.": "This link does not work. Check that you copied all of it.",
     "처음 화면으로": "To the main page",
     "← 경기 목록": "← All games",
