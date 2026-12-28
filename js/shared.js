@@ -1,0 +1,568 @@
+/* The shared page: finished games on a plain web host, without the server.
+ *
+ * scripts/publish_page.py loads this before app.js. It
+ *   1. unlocks the published files with the key in the link (#key=...),
+ *   2. answers app.js's questions to the server from them,
+ *   3. plays the game from YouTube behind the parts of <video> that app.js uses,
+ *   4. lists the games with their quarters,
+ *   5. sends corrections to the shared list (edit_log.js) and does everybody's
+ *      corrections on the published result (edits.js), which itself never changes.
+ * Players' names are only kept in this browser; nothing typed here is sent.
+ * The normal app never loads it.
+ */
+(() => {
+  const VIEW_ONLY = "공유 페이지에서는 볼 수만 있습니다", EDITS_OFF = "지금은 수정할 수 없습니다";
+  const link = () => new URLSearchParams(location.hash.slice(1));
+  const escape = (text) => String(text ?? "").replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`);
+
+  /* ------------------------------------------------- 1. the locked files */
+  const fromBase64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (sign) => sign.charCodeAt(0));
+
+  async function unlock(name) {
+    const answer = await realFetch(`data/${name}`, { cache: "no-cache" });
+    if (!answer.ok) throw new Error(`${answer.status}`);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    const key = await crypto.subtle.importKey("raw", fromBase64(link().get("key") || ""), "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, bytes.slice(12));
+    return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+  }
+
+  /* ------------------------------------------- 2. answers without a server */
+  const realFetch = window.fetch.bind(window);
+  const contents = unlock("index.bin");          // { games, clips, answers, counted, edits }
+  contents.catch(() => {});                      // told to the visitor in start()
+  const results = new Map();                     // the last quarters opened: some 20 MB each
+
+  function result(id) {
+    if (!results.has(id)) {
+      const loading = unlock(`${id}.bin`);
+      loading.catch(() => results.delete(id));
+      results.set(id, loading);
+      if (results.size > 2) results.delete(results.keys().next().value);
+    }
+    return results.get(id);
+  }
+
+  async function answerTo(path) {
+    const { answers, clips } = await contents;
+    const [, id, what] = path.match(/^\/api\/jobs\/(\w+)\/([\w/.]+)$/) || [];
+    if (what === "result" && clips[id]) return shownResult(id);
+    if (what?.startsWith("stats") && answers[`/api/jobs/${id}`]) {
+      const box = clips[id] ? CourtEdits.boxScore(await counted(id)) : (await wholeGame(id)).box;
+      return what.endsWith(".csv") ? CourtEdits.csv(box) : box;
+    }
+    if (what === "sections" && answers[path]) return sections(id, answers[path]);
+    if (what === "progress" && answers[`/api/jobs/${id}`]) return { id, status: "completed", stage: "done", progress: 100, message: "", gpus: [] };
+    if (what === "lineups") return { lineups: [], suggested: [] };
+    if (path === "/api/health") return { cuda_available: false, devices: [] };
+    if (path === "/api/roster") return { team: "", players: [] };
+    if (path === "/api/playbook") return { team: "", plays: [] };
+    return answers[path];
+  }
+
+  window.fetch = async (path, options = {}) => {
+    if (typeof path !== "string" || !path.startsWith("/api/")) return realFetch(path, options);
+    const reply = (body, status) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    if ((options.method || "GET") !== "GET") {
+      try {
+        return reply(await change(options.method, path, JSON.parse(options.body || "{}")), 200);
+      } catch (error) { return reply({ detail: error.message }, 409); }
+    }
+    try {
+      const body = await answerTo(path.split("?")[0]);
+      return body === undefined ? reply({ detail: "not found" }, 404) : reply(body, 200);
+    } catch (_) {
+      return reply({ detail: "파일을 불러오지 못했습니다. 페이지를 새로 고쳐 보세요" }, 503);
+    }
+  };
+
+  // CSV and JSON buttons are plain links to the server: hand out a file instead
+  document.addEventListener("click", async (event) => {
+    const anchor = event.target.closest?.('a[href^="/api/"]');
+    if (!anchor) return;
+    event.preventDefault();
+    const path = anchor.getAttribute("href"), body = await answerTo(path);
+    if (body === undefined) return;
+    const text = typeof body === "string" ? body : JSON.stringify(body, null, 2);
+    const file = Object.assign(document.createElement("a"), { download: path.split("/").slice(-3).join("-"), href: URL.createObjectURL(new Blob([text])) });
+    file.click();
+    setTimeout(() => URL.revokeObjectURL(file.href), 10000);
+  }, true);
+
+  /* ------------------------------------------------------- corrections */
+  let log = null, signIn = null, memory = new Map();            // memory: answers worked out since the last change
+  const remembered = (key, work) => { if (!memory.has(key)) memory.set(key, work()); return memory.get(key); };
+  const read = async () => remembered("read", async () => log.read((await contents).edits.decided));
+
+  const gameOf = ({ games }, id) => games.find((game) => game.id === id || game.quarters.some((quarter) => quarter.id === id));
+  const quartersOf = (game) => (game.quarters.length ? game.quarters.map((quarter) => quarter.id).filter(Boolean) : [game.id]);
+  const fpsOf = ({ answers }, id) => answers[`/api/jobs/${id}`].job.fps || 30;
+
+  // the corrections that belong on a quarter as it was published, in their order
+  async function editsOf(id) {
+    if (!log) return [];
+    const { counted: published, edits: { applied } } = await contents, { edits, state } = await read();
+    return edits.filter((edit) => edit.quarter === id && edit.made === published[id].generated_at && !applied.includes(edit.id))
+      .map((edit) => ({ ...edit, state: state.get(edit.id) }));
+  }
+  const active = (edits) => edits.filter(({ state }) => state === "open" || state === "accept");
+
+  // names typed here: by side and shirt number for all quarters of a game, else for one row of a quarter
+  const names = {
+    of(game) { try { return JSON.parse(localStorage.getItem(`cv-names-${game}`)) || {}; } catch (_) { return {}; } },
+    key: (id, turned, track) => (track.jersey_number == null ? `${id}:${track.track_id}`
+      : `${turned ? { home: "away", away: "home" }[track.team] : track.team}:${track.jersey_number}`),
+  };
+  async function naming(id) {
+    const all = await contents, game = gameOf(all, id), ids = quartersOf(game), known = names.of(game.id);
+    const turned = CourtEdits.turned(ids.map((quarter) => all.counted[quarter]))[ids.indexOf(id)];
+    return { game: game.id, known, key: (track) => names.key(id, turned, track), nameOf: (track) => known[names.key(id, turned, track)] };
+  }
+
+  // events, players and score of a quarter; without the plays, which are large
+  const counted = (id) => remembered(`counted ${id}`, async () => {
+    const all = await contents, { nameOf } = await naming(id);
+    return CourtEdits.named(CourtEdits.replay(all.counted[id], active(await editsOf(id)), fpsOf(all, id)).result, nameOf);
+  });
+
+  const shown = new Map();                       // quarter -> the corrections the page was last given
+  const mark = (edits) => edits.map(({ id, state }) => `${id} ${state}`).join();
+  async function shownResult(id) {
+    const base = await result(id), edits = await editsOf(id), { nameOf } = await naming(id);
+    shown.set(id, mark(edits));
+    const { result: done } = CourtEdits.replay(base, active(edits), fpsOf(await contents, id));
+    const open = edits.filter(({ state }) => state === "open").map((edit) => [edit.id, edit.target]).flat();
+    for (const row of [...done.events, ...done.plays]) if (open.includes(row.id) || open.includes(row.id?.split("-")[0])) row.review = "open";
+    return CourtEdits.named(done, nameOf);
+  }
+
+  const wholeGame = (id) => remembered(`game ${id}`, async () => {
+    const game = gameOf(await contents, id);
+    return CourtEdits.game(id, await Promise.all(quartersOf(game).map(counted)));
+  });
+
+  async function sections(id, published) {
+    const { points, names: teams } = await wholeGame(id), ids = quartersOf(gameOf(await contents, id));
+    const now = await Promise.all(ids.map(async (quarter) => mark(active(await editsOf(quarter)))));
+    const shift = (time) => time + (published.offset || 0);        // the game's place in the YouTube video
+    return { ...published, teams, sections: published.sections.map((row) => {
+      const at = ids.indexOf(row.job?.id);
+      const section = { ...row, start: shift(row.start), end: shift(row.end), cuts: (row.cuts || []).map((cut) => cut.map(shift)) };
+      return at < 0 ? section : { ...section, job: { ...section.job, points: points[at], edits: `${now[at]} ${JSON.stringify(names.of(id))}` } };
+    }) };
+  }
+
+  const visitor = () => {
+    if (signIn?.code) return signIn.code;
+    let code = null;
+    try { code = localStorage.getItem("cv-visitor"); } catch (_) { /* asked again next time */ }
+    if (!/^[0-9a-f]{4}$/.test(code || "")) {
+      code = Array.from(crypto.getRandomValues(new Uint8Array(2)), (value) => value.toString(16).padStart(2, "0")).join("");
+      try { localStorage.setItem("cv-visitor", code); } catch (_) { /* this visit only */ }
+    }
+    return code;
+  };
+
+  // a correction made on this page, asked for as app.js asks the server
+  async function change(method, path, body) {
+    const all = await contents;
+    const [, id, what, target, more] = path.match(/^\/api\/jobs\/(\w+)\/(events|plays|tracks)(?:\/([\w-]+))?(?:\/(answer|edit))?$/) || [];
+    if (!all.clips[id]) throw new Error(VIEW_ONLY);
+    if (what === "tracks" && method === "PATCH" && typeof body.name === "string") return typeName(id, target, body.name);
+    const kind = { "POST events": target ? more === "answer" && "answer" : "add", "PATCH events": "patch", "DELETE events": "remove", "POST plays": more === "edit" && "play" }[`${method} ${what}`];
+    if (!kind) throw new Error(VIEW_ONLY);
+    if (log?.mode !== "edit") throw new Error(EDITS_OFF);
+    const before = await counted(id);
+    if (kind === "patch") {                      // only what is different, so two people can change two things
+      const event = before.events.find((each) => each.id === target) || {};
+      body = Object.fromEntries(Object.entries(body).filter(([key, value]) => (event[key] ?? null) !== value));
+      if (!Object.keys(body).filter((key) => key !== "player_id").length) return event;
+    }
+    const trial = { ...CourtEdits.check({ id: `trial-${crypto.randomUUID()}`, kind, target, body }) };
+    const { skipped } = CourtEdits.replay(await result(id), [...active(await editsOf(id)), trial], fpsOf(all, id));
+    if (skipped.has(trial.id)) throw new Error(skipped.get(trial.id));
+    const made = await log.add({ quarter: id, made: all.counted[id].generated_at, kind, target: trial.target, body: trial.body, who: visitor() });
+    if (kind === "play") return { play_id: body.action === "delete" ? "" : target };
+    return (await counted(id)).events.find((event) => [made, target].includes(event.id)) || {};
+  }
+
+  async function typeName(id, target, name) {
+    const { game, known, key } = await naming(id), track = (await contents).counted[id].tracks.find((each) => String(each.track_id) === target);
+    if (!track) throw new Error("not found");
+    known[key(track)] = name.trim().slice(0, 60) || undefined;
+    try { localStorage.setItem(`cv-names-${game}`, JSON.stringify(known)); } catch (_) { throw new Error("이 브라우저는 이름을 저장하지 못합니다"); }
+    memory = new Map();
+    return { name };
+  }
+
+  async function startLog() {
+    const { edits } = await contents;
+    if (!edits?.url) return;
+    if (edits.login) signIn = new SignIn(edits.login);
+    signIn?.addEventListener("change", () => { memory = new Map(); showEdits(); showAsking(); });
+    if (signIn?.before) signIn.load().catch(() => {});
+    log = new EditLog(fromBase64(link().get("key")), edits, signIn);
+    let soon = null;
+    log.addEventListener("change", () => {
+      memory = new Map();
+      clearTimeout(soon);
+      soon = setTimeout(async () => {
+        showGames();
+        showEdits();
+        showAsking();
+        const { clips } = await contents;
+        if (clips[opened] && shown.has(opened) && shown.get(opened) !== mark(await editsOf(opened))) document.dispatchEvent(new Event("result-changed"));
+      }, 150);
+    });
+    log.addEventListener("refused", () => say("수정이 꺼져 있어 저장하지 못했습니다"));
+    log.addEventListener("change", () => document.body.classList.toggle("can-edit", log.mode === "edit"));
+    await log.open();
+  }
+  const say = (text) => document.dispatchEvent(new CustomEvent("say", { detail: text }));
+
+  /* ------------------------------------------------- 3. YouTube as <video> */
+  let youtube = null;
+  const loadYoutube = () => (youtube ||= new Promise((ready, failed) => {
+    window.onYouTubeIframeAPIReady = () => ready(window.YT);
+    const script = Object.assign(document.createElement("script"), { src: "https://www.youtube.com/iframe_api" });
+    script.onerror = () => { youtube = null; failed(new Error("YouTube")); };
+    document.head.append(script);
+  }));
+
+  const PLAYING = 1, PAUSED = 2, BUFFERING = 3, ENDED = 0;
+
+  /* A quarter is made of pieces of the game: [start in the quarter, start in the
+   * game, length]. app.js only knows the time in the quarter. */
+  class YoutubeVideo extends HTMLElement {
+    clip = null;            // { video, offset, pieces }
+    player = null;
+    at = 0;                 // the last moment asked for, or seen
+    asked = null;           // a jump YouTube has not made yet: { time, since }
+    wanted = false;         // app.js wants it to play
+    rate = 1;
+    raw = { time: 0, seen: 0 };
+    started = false;
+
+    tell(name) { this.dispatchEvent(new Event(name)); }
+
+    toGame(time) {
+      const { pieces, offset } = this.clip;
+      const piece = pieces.findLast(([start]) => time >= start - 1e-6) || pieces[0];
+      return offset + piece[1] + Math.min(Math.max(time - piece[0], 0), piece[2]);
+    }
+
+    // the time in the quarter; `jump` when the game is at something that was cut out
+    toQuarter(gameTime) {
+      const time = gameTime - this.clip.offset;
+      for (const [start, from, length] of this.clip.pieces) {
+        if (time < from - 0.5) return { time: start, jump: true };
+        if (time < from + length) return { time: start + Math.max(0, time - from) };
+      }
+      return { time: this.duration, over: true };
+    }
+
+    get duration() { const last = this.clip?.pieces.at(-1); return last ? last[0] + last[2] : NaN; }
+    get readyState() { return this.player ? (this.state === BUFFERING ? 1 : 4) : 0; }
+    get seeking() { return !!this.asked; }
+    get ended() { return !!this.clip && this.at >= this.duration - 0.05; }
+    get paused() { return this.state !== PLAYING; }
+    get src() { return this.path || ""; }
+    set src(path) { this.path = path; this.open(path.match(/\/jobs\/(\w+)\//)?.[1]); }
+
+    async open(id) {
+      const { clips } = await contents;
+      const clip = clips[id], turn = (this.turn = (this.turn || 0) + 1);
+      if (!clip) return;
+      this.pause();
+      Object.assign(this, { clip, at: 0, asked: null, wanted: false });
+      try {
+        const YT = await loadYoutube();
+        if (turn !== this.turn) return;
+        if (!this.player) await (this.making ||= this.make(YT));
+      } catch (_) { return this.sorry(); }
+      if (turn !== this.turn) return;
+      this.cue(this.at);
+      this.tell("loadedmetadata");
+    }
+
+    make(YT) {
+      return new Promise((ready) => {
+        const spot = document.createElement("div");
+        this.replaceChildren(spot);
+        const player = new YT.Player(spot, {
+          host: "https://www.youtube-nocookie.com", videoId: this.clip.video,
+          playerVars: { playsinline: 1, rel: 0, controls: this.hasAttribute("controls") ? 1 : 0, disablekb: this.hasAttribute("controls") ? 0 : 1, start: Math.floor(this.toGame(0)) },
+          events: {
+            onReady: () => { this.player = player; ready(); },
+            onStateChange: ({ data }) => this.changed(data),
+            onError: () => this.sorry(),
+          },
+        });
+      });
+    }
+
+    sorry() {
+      const time = Math.floor(this.clip ? this.toGame(this.at) : 0);
+      this.innerHTML = `<p class="no-video"><span>이 영상은 여기서 재생할 수 없습니다.</span> <a target="_blank" rel="noopener"
+        href="https://www.youtube.com/watch?v=${escape(this.clip?.video)}&t=${time}s">YouTube</a></p>`;
+      this.player = this.making = null;
+    }
+
+    // before the first play YouTube only shows a still, and a jump would start it
+    cue(time) {
+      this.started = false;
+      this.state = PAUSED;
+      this.at = time;
+      this.player.cueVideoById({ videoId: this.clip.video, startSeconds: this.toGame(time) });
+      setTimeout(() => this.tell("seeked"));
+    }
+
+    get currentTime() {
+      if (this.asked || !this.player || this.state !== PLAYING) return this.at;
+      // YouTube reports its time a few times a second: count on in between
+      const now = performance.now(), time = this.player.getCurrentTime();
+      if (time !== this.raw.time) this.raw = { time, seen: now };
+      return this.toQuarter(this.raw.time + Math.min((now - this.raw.seen) / 1000 * this.rate, 0.5)).time;
+    }
+
+    set currentTime(time) {
+      this.at = Math.min(Math.max(0, Number(time) || 0), this.duration || Infinity);
+      if (!this.player || !this.clip) return;
+      if (!this.started) return this.cue(this.at);
+      this.asked = { time: this.at, since: performance.now() };
+      this.player.seekTo(this.toGame(this.at), true);
+      this.watch();
+    }
+
+    set playbackRate(rate) { this.rate = rate; this.player?.setPlaybackRate(rate); }
+    get playbackRate() { return this.rate; }
+
+    async play() {
+      this.wanted = true;
+      if (!this.player) return;
+      if (this.started) this.player.playVideo();
+      else {                                       // a play right after a cue is lost: load it instead
+        this.started = true;
+        this.asked = { time: this.at, since: performance.now() };
+        this.player.loadVideoById({ videoId: this.clip.video, startSeconds: this.toGame(this.at) });
+      }
+      this.player.setPlaybackRate(this.rate);
+      this.watch();
+    }
+
+    pause() {
+      if (this.wanted && !this.asked) this.at = this.currentTime;
+      this.wanted = false;
+      if (this.started) this.player?.pauseVideo();
+    }
+
+    changed(now) {
+      const before = this.state;
+      if (now !== PLAYING && now !== PAUSED && now !== BUFFERING && now !== ENDED) return;
+      if (now !== PLAYING && before === PLAYING && !this.asked) this.at = this.toQuarter(this.player.getCurrentTime()).time;
+      this.state = now;
+      if (now === PLAYING) {
+        this.started = true;
+        this.raw = { time: this.player.getCurrentTime(), seen: performance.now() };
+        this.watch();
+      }
+      this.tell("timeupdate");
+      // pressed inside YouTube's own picture: the court beside it follows
+      if (!this.hasAttribute("controls") && (now === PLAYING ? !this.wanted : now === PAUSED && this.wanted && !this.asked)) {
+        if (now === PLAYING) this.at = this.toQuarter(this.player.getCurrentTime()).time;
+        this.tell("click");
+      } else if (now === PLAYING) this.wanted = true;
+      else if (now === PAUSED && !this.asked) this.wanted = false;
+    }
+
+    watch() {
+      this.timer ||= setInterval(() => this.look(), 100);
+    }
+
+    look() {
+      if (!this.player?.getCurrentTime) return;
+      const gameTime = this.player.getCurrentTime();
+      if (this.asked) {
+        const there = Math.abs(gameTime - this.toGame(this.asked.time)) < 1;
+        if (!there && performance.now() - this.asked.since < 4000) return;
+        this.asked = null;
+        this.raw = { time: gameTime, seen: performance.now() };
+        this.tell("seeked");
+        return;
+      }
+      if (this.state === PLAYING) {
+        const place = this.toQuarter(gameTime);
+        this.at = place.time;
+        if (place.over) this.pause();
+        else if (place.jump) this.currentTime = place.time;       // over a timeout that was cut out
+        this.tell("timeupdate");
+      } else if (this.state !== BUFFERING) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+    }
+  }
+  customElements.define("youtube-video", YoutubeVideo);
+
+  /* ------------------------------------------------------ 4. list of games */
+  let opened = null;
+  async function showGames() {
+    const { games, clips } = await contents;
+    const button = (id, label, points, names) => `<button type="button" ${points && names ? `title="${escape(`${names.home} ${points[0]} : ${points[1]} ${names.away}`)}"` : ""} class="btn ghost small${id === opened ? " active" : ""}" data-go="${id}"
+        aria-pressed="${id === opened}"><span>${label}</span>${points ? ` <small>${points[0]} : ${points[1]}</small>` : ""}</button>`;
+    const rows = await Promise.all(games.map(async (game) => {
+      const whole = game.id && !clips[game.id] ? await wholeGame(game.id) : null, ids = whole ? quartersOf(game) : [];
+      const all = whole?.points.reduce((sum, points) => sum.map((value, side) => value + points[side]), [0, 0]);
+      return `<div class="shared-game">
+        <div><b>${escape(game.title)}</b><small>${escape(game.date || "")}</small></div>
+        <div class="row tight">${game.id ? button(game.id, "경기 전체", all, game.teams) : ""}${game.quarters.map((quarter) => (quarter.id
+          ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)], game.teams)
+          : `<button type="button" class="btn ghost small" disabled title="아직 분석하지 않았습니다">${quarter.quarter}Q</button>`)).join("")}</div></div>`;
+    }));
+    document.getElementById("sharedList").innerHTML = rows.join("");
+  }
+
+  /* the corrections of what is open, newest first */
+  const STATE = { open: "검토 전", enough: "승인됨", accept: "반영됨", reject: "반영 안 함", undone: "되돌림", lost: "적용 안 됨" };
+  const ACTION = { merge_prev: "앞 플레이와 합치기", merge_next: "뒤 플레이와 합치기", split: "플레이 나누기", change: "플레이 고치기", delete: "플레이 삭제" };
+  const KIND = { add: "이벤트 추가", patch: "이벤트 수정", remove: "이벤트 삭제", answer: "질문에 답함" };
+  async function showEdits() {
+    const box = document.getElementById("sharedEdits"), all = await contents;
+    box.classList.toggle("hidden", !log || log.mode === "off" || !opened);
+    if (!log || !opened) return;
+    const { fmtTime, EVENT_LABEL } = window.courtWords, game = gameOf(all, opened);
+    const ids = all.clips[opened] ? [opened] : quartersOf(game), { undos, state, points, votes } = await read(), rows = [];
+    const words = (event, tracks, teams) => {
+      const number = tracks.find((track) => track.track_id === event.track_id)?.jersey_number;
+      return `<span>${fmtTime(event.t)}</span> <b>${EVENT_LABEL[event.type] || ""}</b> <span>${escape([["2pt", "3pt"].includes(event.shot_type) ? event.shot_type : "", teams[event.team], number != null ? `#${number}` : ""].filter(Boolean).join(" "))}</span>`;
+    };
+    for (const id of ids) {
+      const base = ids.length === 1 && results.has(id) ? await result(id) : all.counted[id], edits = await editsOf(id);
+      const { skipped, changes } = CourtEdits.replay(base, active(edits), fpsOf(all, id)), { tracks, team_names: teams } = all.counted[id];
+      for (const edit of edits) {
+        if (!Object.hasOwn(KIND, edit.kind) && edit.kind !== "play") continue;
+        const did = changes.get(edit.id), say = (event) => words(event, tracks, teams);
+        const what = edit.kind === "play" ? (did?.before ? `<span>${fmtTime(did.before.start_t)}–${fmtTime(did.before.end_t)}</span>` : "")
+          : [did?.before?.type === "check" ? "" : did?.before && say(did.before), did?.after.map(say).join(", ")].filter(Boolean).join(" → ");
+        rows.push({ ...edit, what, quarter: game.quarters.find((quarter) => quarter.id === id)?.quarter, label: KIND[edit.kind] || ACTION[edit.body?.action] || "", now: skipped.has(edit.id) ? "lost" : edit.state, votes: votes.get(edit.id) });
+      }
+    }
+    rows.sort((one, two) => two.at - one.at);
+    const undoOf = (id) => undos.findLast((undo) => undo.undo === id)?.id, waiting = log.waiting.length;
+    const mine = (row) => (row.by ? row.by === signIn?.uid : row.who === visitor());
+    const who = (row) => (mine(row) ? "<span>나</span>" : `<span>방문자</span> ${/^[0-9a-f]{4}$/.test(row.who) ? row.who : "?"}`)
+      + (row.by ? ` · <span>${EditLog.rankOf(points[row.by]).name}</span>` : "");
+    const vote = (row, v, label) => `<button type="button" class="btn ghost small${row.votes.mine === v ? " active" : ""}" data-vote="${v}" aria-pressed="${row.votes.mine === v}">${label}</button>`;
+    const voting = (row) => {
+      if (!signIn || log.mode !== "edit" || row.now !== "open" || row.at === Infinity) return "";
+      const { yes, no } = row.votes;
+      return `<small class="votes"><span>승인 수</span> ${Math.min(yes, EditLog.NEEDED)}/${EditLog.NEEDED}${no ? ` · <span>반대 수</span> ${no}` : ""}</small>${
+        mine(row) ? "" : vote(row, 1, "승인") + vote(row, -1, "반대")}`;
+    };
+    const chip = (row) => (row.now === "open" && row.votes.enough ? "enough" : row.now);
+    showMe(points);
+    document.getElementById("sharedEditCount").textContent = String(rows.length);
+    document.getElementById("sharedEditRows").innerHTML = (log.mode === "read" ? `<p class="hint">${EDITS_OFF}</p>` : "")
+      + (waiting ? `<p class="hint">아직 보내지 못한 수정이 있습니다. 연결되면 자동으로 보냅니다.</p>` : "")
+      + (rows.slice(0, 200).map((row) => `<div class="shared-edit" data-edit-id="${row.id}">
+        <div><small>${row.quarter && ids.length > 1 ? `${row.quarter}Q ` : ""}${row.at === Infinity ? "<span>보내는 중</span>" : new Date(row.at).toLocaleString()} ${who(row)}</small>
+          <div><span>${row.label}</span> ${row.what}</div></div>
+        <div class="row tight"><span class="chip ${{ accept: "good", enough: "good", open: "unreviewed" }[chip(row)] || ""}">${STATE[chip(row)]}</span>${voting(row)}${
+          log.mode !== "edit" || !["open", "lost", "undone"].includes(row.now) ? "" : row.now === "undone"
+            ? `<button type="button" class="btn ghost small" data-undo="${undoOf(row.id)}">다시 적용</button>`
+            : `<button type="button" class="btn ghost small" data-undo="${row.id}">되돌리기</button>`}</div></div>`).join("")
+        || `<p class="hint">아직 수정한 사람이 없습니다.</p>`);
+  }
+
+  /* videos asked for (requests.js) */
+  const asking = globalThis.VideoRequests && new VideoRequests({
+    say: (text) => say(text), who: () => visitor(), sign: () => sign("in"),
+    open: (id) => document.dispatchEvent(new CustomEvent("open-job", { detail: id })),
+  });
+  const showAsking = async () => asking.show(log, signIn, await contents, (await read()).requests);
+
+  /* who is signed in, the rank, and what is missing to the next */
+  function showMe(points) {
+    const box = document.getElementById("sharedMe");
+    if (!signIn) { box.innerHTML = ""; return; }
+    if (!signIn.uid) {
+      box.innerHTML = `<div class="row tight"><button type="button" class="btn ghost small" data-sign="in">Google로 로그인</button>
+        <span class="hint">로그인하면 다른 사람의 수정을 승인하고 등급을 올릴 수 있습니다. 보기와 수정은 로그인 없이도 됩니다.</span></div>
+        <p class="hint">이름과 이메일은 다른 방문자에게 보이지 않습니다. 페이지 관리자는 계정 목록에서 이메일을 볼 수 있습니다.</p>`;
+      return;
+    }
+    const mine = points[signIn.uid] || 0, rank = EditLog.rankOf(mine), next = EditLog.RANKS.findLast(({ from }) => from > mine);
+    box.innerHTML = `<div class="row tight"><b><span>방문자</span> ${signIn.code}</b><span class="chip good">${rank.name}</span>
+      <span class="hint"><span>반영된 수정</span> ${mine}${next ? ` · <span>다음 등급</span> <span>${next.name}</span> ${next.from}` : ""}</span>
+      <button type="button" class="btn ghost small" data-sign="out">로그아웃</button></div>`;
+  }
+
+  async function sign(way) {
+    try { await (way === "in" ? signIn.enter() : signIn.leave()); } catch (error) {
+      if (!/popup-closed|cancelled-popup/.test(error.code || "")) say("로그인하지 못했습니다. 팝업이 막혀 있는지 확인하세요");
+    }
+  }
+
+  async function start() {
+    const list = document.getElementById("sharedList");
+    let games;
+    try {
+      ({ games } = await contents);
+    } catch (_) {
+      document.body.classList.add("locked");
+      list.innerHTML = `<p class="hint">${link().get("key") ? "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요." : "이 페이지는 공유 링크로만 열 수 있습니다."}</p>`;
+      return;
+    }
+    document.addEventListener("job-opened", (event) => {
+      opened = event.detail;
+      const now = link();
+      now.set("open", opened);
+      history.replaceState(null, "", `#${now}`);
+      showGames();
+      showEdits();
+    });
+    list.addEventListener("click", (event) => {
+      const id = event.target.closest("[data-go]")?.dataset.go;
+      if (id) document.dispatchEvent(new CustomEvent("open-job", { detail: id }));
+    });
+    document.getElementById("sharedMe").addEventListener("click", (event) => {
+      const way = event.target.closest("[data-sign]")?.dataset.sign;
+      if (way) sign(way);
+    });
+    // fetched before the button is pressed: browsers only allow a popup right after a press
+    document.getElementById("sharedEdits").addEventListener("toggle", (event) => { if (event.target.open) signIn?.load().catch(() => {}); });
+    document.getElementById("sharedEditRows").addEventListener("click", async (event) => {
+      const pressed = event.target.closest("[data-vote]");
+      if (pressed) {
+        if (!signIn.uid) return sign("in");
+        pressed.disabled = true;
+        const v = pressed.getAttribute("aria-pressed") === "true" ? 0 : Number(pressed.dataset.vote);
+        try { await log.vote(pressed.closest("[data-edit-id]").dataset.editId, v); } catch (error) { say(error.message); pressed.disabled = false; }
+        return;
+      }
+      const undo = event.target.closest("[data-undo]")?.dataset.undo;
+      if (!undo) return;
+      event.target.disabled = true;
+      try { await log.add({ undo, who: visitor() }); } catch (error) { say(error.message); }
+    });
+    const ids = games.flatMap((game) => [game.id, ...game.quarters.map((quarter) => quarter.id)]).filter(Boolean);
+    const first = ids.includes(link().get("open")) ? link().get("open") : ids[0];
+    await showGames();
+    // a slow database must not hold up the game
+    await Promise.race([startLog(), new Promise((go) => setTimeout(go, 2500))]).catch(() => {});
+    if (first) document.dispatchEvent(new CustomEvent("open-job", { detail: first }));
+  }
+
+  // a pasted link with another key is another page
+  let key = link().get("key");
+  window.addEventListener("hashchange", () => { if (link().get("key") !== key) location.reload(); });
+
+  document.addEventListener("DOMContentLoaded", () => {
+    // boxes cannot be drawn on YouTube's player: its times are those of the analysed video
+    for (const head of document.querySelectorAll(".section-table th[title='영상에서의 시간입니다']")) head.title = "유튜브 영상에서의 시간입니다";
+    for (const id of ["overlayToggle", "playBoxesToggle"]) document.getElementById(id).checked = true;
+    document.addEventListener("focusin", (event) => { if (event.target.matches(".section-table input")) event.target.blur(); });
+    setTimeout(start);                           // app.js has bound its buttons by then
+  });
+})();

@@ -1,0 +1,43 @@
+/* The shared page (js/shared.js): no analysing, and YouTube instead of our own video. */
+.shared #uploadCard, .shared .jobs-card, .shared #lineupCard, .shared #calibCard, .shared #jobCard,
+.shared #gpuPills, .shared #systemChip, .shared #refreshBtn, .shared .brand .sub, .shared #runNow,
+.shared #reanalyzeDone, .shared #warnBanner, .shared .team-names, .shared .stats-card > .hint,
+.shared #gameStart, .shared #gameStop, .shared #addSection, .shared .section-still, .shared #gameBox > .hint,
+.shared [data-run], .shared [data-drop], .shared [data-assign], .shared #playRestore,
+.shared .playbook-side > .card:last-child, .shared #playEdit .info,
+.shared label:has(> #overlayToggle), .shared label:has(> #playBoxesToggle),
+.shared .video-card .info-tip > span:last-child, .shared .court-card .info-tip > span:last-child { display: none !important; }
+.locked main > :not(#sharedGames) { display: none !important; }
+/* corrections: only while the shared list takes them */
+.shared:not(.can-edit) :is(#addEventBtn, #eventForm, .event-actions, .event-row.ask, .ask-row, [data-give], [data-fix], #playEdit) { display: none !important; }
+
+.shared .game-grid { grid-template-columns: minmax(0, 1fr); }
+.shared .section-table input { border-color: transparent; background: none; opacity: 1; }
+
+.shared-game { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 0; }
+.shared-game + .shared-game { border-top: 1px solid var(--line, #223); }
+.shared-game > div:first-child { display: grid; gap: 2px; }
+.shared-game small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.shared-game .btn.active { border-color: var(--home); }
+
+youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%; border: 0; }
+.shared .video-wrap { aspect-ratio: 16 / 9; }
+.no-video { display: grid; place-content: center; gap: 6px; height: 100%; margin: 0; text-align: center; color: var(--muted); }
+
+#sharedEdits summary { cursor: pointer; font-weight: 600; }
+#sharedEditRows { max-height: 320px; overflow-y: auto; margin-top: 8px; }
+.shared-edit { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; font-size: 13px; }
+.shared-edit + .shared-edit { border-top: 1px solid var(--line, #223); }
+.shared-edit small { color: var(--muted); }
+.shared-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+#sharedMe { margin: 8px 0; font-size: 13px; }
+#sharedMe p { margin: 4px 0 0; }
+.shared-edit .row { flex-wrap: wrap; justify-content: flex-end; }
+.shared-edit .btn.active { border-color: var(--home); }
+.shared-edit .votes { font-variant-numeric: tabular-nums; }
+.shared #sharedAsk { margin-top: 10px; }
+#sharedAsk summary { cursor: pointer; font-weight: 600; }
+#sharedAskRows { max-height: 360px; overflow-y: auto; }
+.ask-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.ask-form #askLink { flex: 1 1 220px; min-width: 0; }
+.ask-form input:not(#askLink) { flex: 0 1 120px; min-width: 0; }
