@@ -526,6 +526,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 
 /* ---------------- corrections from the shared page (review.js) ---------------- */
 .review-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 9px 0; font-size: 13px; }
+#reviewSlot { display: contents; }
+#reviewRows { max-height: 320px; overflow-y: auto; }   /* the video stays near, however many there are */
 .review-row + .review-row { border-top: 1px solid rgba(255,255,255,.07); }
 .review-row small { color: var(--muted); }
 .review-row .problem { color: var(--warn); }

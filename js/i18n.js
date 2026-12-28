@@ -81,6 +81,8 @@
     "로그아웃": "Sign out",
     "로그인하지 못했습니다. 팝업이 막혀 있는지 확인하세요": "Could not sign in. Check whether popups are blocked",
     "반영한 수정": "Accepted corrections",
+    "접기": "Collapse",
+    "펼치기": "Expand",
     "방문자들이 승인": "approved by visitors",
     "내가 승인": "accepted by you",
     "그 뒤에 다시 고친 곳이라 되돌릴 수 없습니다": "This was changed again since, so it cannot be taken back",
