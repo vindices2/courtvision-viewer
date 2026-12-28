@@ -4,7 +4,7 @@
  *   1. unlocks the published files with the key in the link (#key=...),
  *   2. answers app.js's questions to the server from them,
  *   3. plays the game from YouTube behind the parts of <video> that app.js uses,
- *   4. lists the games with their quarters,
+ *   4. lists the games on the first page, and a game's quarters on its own page,
  *   5. sends corrections to the shared list (edit_log.js) and does everybody's
  *      corrections on the published result (edits.js), which itself never changes.
  * Players' names are only kept in this browser; nothing typed here is sent.
@@ -45,6 +45,9 @@
   }
 
   async function answerTo(path) {
+    if (path === "/api/health") return { cuda_available: false, devices: [] };
+    if (path === "/api/roster") return { team: "", players: [] };
+    if (path === "/api/playbook") return { team: "", plays: [] };
     const { answers, clips } = await contents;
     const [, id, what] = path.match(/^\/api\/jobs\/(\w+)\/([\w/.]+)$/) || [];
     if (what === "result" && clips[id]) return shownResult(id);
@@ -55,9 +58,6 @@
     if (what === "sections" && answers[path]) return sections(id, answers[path]);
     if (what === "progress" && answers[`/api/jobs/${id}`]) return { id, status: "completed", stage: "done", progress: 100, message: "", gpus: [] };
     if (what === "lineups") return { lineups: [], suggested: [] };
-    if (path === "/api/health") return { cuda_available: false, devices: [] };
-    if (path === "/api/roster") return { team: "", players: [] };
-    if (path === "/api/playbook") return { team: "", plays: [] };
     return answers[path];
   }
 
@@ -234,6 +234,34 @@
 
   /* A quarter is made of pieces of the game: [start in the quarter, start in the
    * game, length]. app.js only knows the time in the quarter. */
+  function toGame({ pieces, offset }, time) {
+    const piece = pieces.findLast(([start]) => time >= start - 1e-6) || pieces[0];
+    return offset + piece[1] + Math.min(Math.max(time - piece[0], 0), piece[2]);
+  }
+
+  // the time in the quarter; `jump` when the game is at something that was cut out
+  function toQuarter({ pieces, offset }, gameTime) {
+    const time = gameTime - offset, last = pieces.at(-1);
+    for (const [start, from, length] of pieces) {
+      if (time < from - 0.5) return { time: start, jump: true };
+      if (time < from + length) return { time: start + Math.max(0, time - from) };
+    }
+    return { time: last[0] + last[2], over: true };
+  }
+
+  // the times on the page are YouTube's, also those that are typed in
+  let openClip = null;
+  const videoTime = (clip) => (time) => (clip ? toGame(clip, time) : time);
+  window.courtClock = {
+    shown: (time) => videoTime(openClip)(time),
+    read(time) {                                  // null: not in this quarter
+      if (!openClip) return time;
+      const { pieces, offset } = openClip, last = pieces.at(-1);
+      if (time < offset + pieces[0][1] - 1 || time > offset + last[1] + last[2] + 1) return null;
+      return toQuarter(openClip, time).time;
+    },
+  };
+
   class YoutubeVideo extends HTMLElement {
     clip = null;            // { video, offset, pieces }
     player = null;
@@ -246,21 +274,8 @@
 
     tell(name) { this.dispatchEvent(new Event(name)); }
 
-    toGame(time) {
-      const { pieces, offset } = this.clip;
-      const piece = pieces.findLast(([start]) => time >= start - 1e-6) || pieces[0];
-      return offset + piece[1] + Math.min(Math.max(time - piece[0], 0), piece[2]);
-    }
-
-    // the time in the quarter; `jump` when the game is at something that was cut out
-    toQuarter(gameTime) {
-      const time = gameTime - this.clip.offset;
-      for (const [start, from, length] of this.clip.pieces) {
-        if (time < from - 0.5) return { time: start, jump: true };
-        if (time < from + length) return { time: start + Math.max(0, time - from) };
-      }
-      return { time: this.duration, over: true };
-    }
+    toGame(time) { return toGame(this.clip, time); }
+    toQuarter(gameTime) { return toQuarter(this.clip, gameTime); }
 
     get duration() { const last = this.clip?.pieces.at(-1); return last ? last[0] + last[2] : NaN; }
     get readyState() { return this.player ? (this.state === BUFFERING ? 1 : 4) : 0; }
@@ -406,21 +421,34 @@
   customElements.define("youtube-video", YoutubeVideo);
 
   /* ------------------------------------------------------ 4. list of games */
-  let opened = null;
+  let opened = null;                             // null on the first page
+  const linkTo = (id) => {
+    const to = link();
+    if (id) to.set("open", id); else to.delete("open");
+    return `#${to}`;
+  };
+
   async function showGames() {
-    const { games, clips } = await contents;
+    const all = await contents, { clips } = all, home = !opened;
+    const games = home ? all.games : [gameOf(all, opened)];
     const button = (id, label, points, names) => `<button type="button" ${points && names ? `title="${escape(`${names.home} ${points[0]} : ${points[1]} ${names.away}`)}"` : ""} class="btn ghost small${id === opened ? " active" : ""}" data-go="${id}"
         aria-pressed="${id === opened}"><span>${label}</span>${points ? ` <small>${points[0]} : ${points[1]}</small>` : ""}</button>`;
     const rows = await Promise.all(games.map(async (game) => {
       const whole = game.id && !clips[game.id] ? await wholeGame(game.id) : null, ids = whole ? quartersOf(game) : [];
-      const all = whole?.points.reduce((sum, points) => sum.map((value, side) => value + points[side]), [0, 0]);
+      const sum = whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
+      if (home) {
+        return `<a class="shared-game" href="${escape(linkTo(game.id || game.quarters.find((quarter) => quarter.id)?.id))}">
+          <div><b>${escape(game.title)}</b><small>${escape(game.date || "")}</small></div>
+          <div class="row tight">${sum && game.teams ? `<span class="chip" translate="no">${escape(game.teams.home)} <b>${sum[0]} : ${sum[1]}</b> ${escape(game.teams.away)}</span>` : ""}<span aria-hidden="true">›</span></div></a>`;
+      }
       return `<div class="shared-game">
         <div><b>${escape(game.title)}</b><small>${escape(game.date || "")}</small></div>
-        <div class="row tight">${game.id ? button(game.id, "경기 전체", all, game.teams) : ""}${game.quarters.map((quarter) => (quarter.id
+        <div class="row tight">${game.id ? button(game.id, "경기 전체", sum, game.teams) : ""}${game.quarters.map((quarter) => (quarter.id
           ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)], game.teams)
           : `<button type="button" class="btn ghost small" disabled title="아직 분석하지 않았습니다">${quarter.quarter}Q</button>`)).join("")}</div></div>`;
     }));
-    document.getElementById("sharedList").innerHTML = rows.join("");
+    if (home !== !opened) return;                // gone elsewhere meanwhile
+    document.getElementById("sharedList").innerHTML = (home ? "" : `<a class="shared-back" href="${escape(linkTo(null))}">← 경기 목록</a>`) + rows.join("");
   }
 
   /* the corrections of what is open, newest first */
@@ -433,17 +461,18 @@
     if (!log || !opened) return;
     const { fmtTime, EVENT_LABEL } = window.courtWords, game = gameOf(all, opened);
     const ids = all.clips[opened] ? [opened] : quartersOf(game), { undos, state, points, votes } = await read(), rows = [];
-    const words = (event, tracks, teams) => {
+    const words = (event, tracks, teams, when) => {
       const number = tracks.find((track) => track.track_id === event.track_id)?.jersey_number;
-      return `<span>${fmtTime(event.t)}</span> <b>${EVENT_LABEL[event.type] || ""}</b> <span>${escape([["2pt", "3pt"].includes(event.shot_type) ? event.shot_type : "", teams[event.team], number != null ? `#${number}` : ""].filter(Boolean).join(" "))}</span>`;
+      return `<span>${when(event.t)}</span> <b>${EVENT_LABEL[event.type] || ""}</b> <span>${escape([["2pt", "3pt"].includes(event.shot_type) ? event.shot_type : "", teams[event.team], number != null ? `#${number}` : ""].filter(Boolean).join(" "))}</span>`;
     };
     for (const id of ids) {
       const base = ids.length === 1 && results.has(id) ? await result(id) : all.counted[id], edits = await editsOf(id);
       const { skipped, changes } = CourtEdits.replay(base, active(edits), fpsOf(all, id)), { tracks, team_names: teams } = all.counted[id];
+      const when = (time) => fmtTime(videoTime(all.clips[id])(time));
       for (const edit of edits) {
         if (!Object.hasOwn(KIND, edit.kind) && edit.kind !== "play") continue;
-        const did = changes.get(edit.id), say = (event) => words(event, tracks, teams);
-        const what = edit.kind === "play" ? (did?.before ? `<span>${fmtTime(did.before.start_t)}–${fmtTime(did.before.end_t)}</span>` : "")
+        const did = changes.get(edit.id), say = (event) => words(event, tracks, teams, when);
+        const what = edit.kind === "play" ? (did?.before ? `<span>${when(did.before.start_t)}–${when(did.before.end_t)}</span>` : "")
           : [did?.before?.type === "check" ? "" : did?.before && say(did.before), did?.after.map(say).join(", ")].filter(Boolean).join(" → ");
         rows.push({ ...edit, what, quarter: game.quarters.find((quarter) => quarter.id === id)?.quarter, label: KIND[edit.kind] || ACTION[edit.body?.action] || "", now: skipped.has(edit.id) ? "lost" : edit.state, votes: votes.get(edit.id) });
       }
@@ -506,19 +535,20 @@
 
   async function start() {
     const list = document.getElementById("sharedList");
-    let games;
+    let games, clips;
     try {
-      ({ games } = await contents);
+      ({ games, clips } = await contents);
     } catch (_) {
       document.body.classList.add("locked");
       list.innerHTML = `<p class="hint">${link().get("key") ? "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요." : "이 페이지는 공유 링크로만 열 수 있습니다."}</p>`;
       return;
     }
     document.addEventListener("job-opened", (event) => {
+      if (!opened) scrollTo(0, 0);
       opened = event.detail;
-      const now = link();
-      now.set("open", opened);
-      history.replaceState(null, "", `#${now}`);
+      openClip = clips[opened] || null;
+      document.body.classList.remove("home");
+      if (link().get("open") !== opened) history.pushState(null, "", linkTo(opened));
       showGames();
       showEdits();
     });
@@ -547,11 +577,25 @@
       try { await log.add({ undo, who: visitor() }); } catch (error) { say(error.message); }
     });
     const ids = games.flatMap((game) => [game.id, ...game.quarters.map((quarter) => quarter.id)]).filter(Boolean);
-    const first = ids.includes(link().get("open")) ? link().get("open") : ids[0];
-    await showGames();
+    // the address says what is open, so links, the logo and the browser's Back button all work
+    const route = () => {
+      const wanted = link().get("open");
+      if (ids.includes(wanted)) {
+        if (wanted !== opened) document.dispatchEvent(new CustomEvent("open-job", { detail: wanted }));
+        return;
+      }
+      opened = null;
+      document.body.classList.add("home");
+      for (const id of ["video", "playVideo"]) document.getElementById(id)?.pause?.();
+      scrollTo(0, 0);
+      showGames();
+      showEdits();
+    };
+    if (!ids.includes(link().get("open"))) route();
     // a slow database must not hold up the game
     await Promise.race([startLog(), new Promise((go) => setTimeout(go, 2500))]).catch(() => {});
-    if (first) document.dispatchEvent(new CustomEvent("open-job", { detail: first }));
+    window.addEventListener("hashchange", route);
+    route();
   }
 
   // a pasted link with another key is another page
@@ -559,8 +603,11 @@
   window.addEventListener("hashchange", () => { if (link().get("key") !== key) location.reload(); });
 
   document.addEventListener("DOMContentLoaded", () => {
+    document.body.classList.toggle("home", !link().get("open"));
+    document.getElementById("brand").href = linkTo(null);
     // boxes cannot be drawn on YouTube's player: its times are those of the analysed video
     for (const head of document.querySelectorAll(".section-table th[title='영상에서의 시간입니다']")) head.title = "유튜브 영상에서의 시간입니다";
+    for (const id of ["evT", "playStart", "playEnd"]) document.getElementById(id).title = "유튜브 영상에서의 시간입니다";
     for (const id of ["overlayToggle", "playBoxesToggle"]) document.getElementById(id).checked = true;
     document.addEventListener("focusin", (event) => { if (event.target.matches(".section-table input")) event.target.blur(); });
     setTimeout(start);                           // app.js has bound its buttons by then

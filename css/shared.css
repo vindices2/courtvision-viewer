@@ -17,6 +17,12 @@
 .shared-game { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 0; }
 .shared-game + .shared-game { border-top: 1px solid var(--line, #223); }
 .shared-game > div:first-child { display: grid; gap: 2px; }
+/* the first page: only the games; a game's own page: only that game */
+.home main > :not(#sharedGames), .shared:not(.home) #sharedAsk { display: none !important; }
+a.shared-game { color: inherit; text-decoration: none; padding: 14px 10px; margin: 0 -10px; border-radius: 10px; }
+a.shared-game:hover, a.shared-game:focus-visible { background: rgba(255, 255, 255, .05); }
+.shared-back { display: inline-block; margin-bottom: 4px; color: var(--muted); font-size: 13px; text-decoration: none; }
+.shared-back:hover { color: var(--text); }
 .shared-game small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .shared-game .btn.active { border-color: var(--home); }
 

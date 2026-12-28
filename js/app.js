@@ -68,9 +68,9 @@ function toast(message, kind = "") {
 
 const fmtTime = (seconds) => {
   seconds = Math.max(0, Number(seconds) || 0);
-  const minutes = Math.floor(seconds / 60);
-  const sec = seconds - minutes * 60;
-  return `${minutes}:${sec.toFixed(1).padStart(4, "0")}`;
+  const tenths = Math.round(seconds * 10), hours = Math.floor(tenths / 36000), minutes = Math.floor(tenths / 600) % 60;
+  const sec = ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${sec}` : `${minutes}:${sec}`;
 };
 // hh:mm:ss.s, for times that are typed in; parseTimeToSec reads it back
 const fmtClock = (seconds) => {
@@ -78,6 +78,21 @@ const fmtClock = (seconds) => {
   const two = (number) => String(Math.floor(number)).padStart(2, "0");
   return `${two(tenths / 36000)}:${two((tenths / 600) % 60)}:${two((tenths / 10) % 60)}.${tenths % 10}`;
 };
+// Moments of a quarter are shown in the time of the video that is playing. In the app that is
+// the quarter itself; the shared page (js/shared.js) plays the whole game from YouTube.
+const shownTime = (seconds) => window.courtClock?.shown(seconds) ?? seconds;
+const fmtMoment = (seconds) => fmtTime(shownTime(seconds));
+const momentClock = (seconds) => fmtClock(shownTime(seconds));
+function readMoment(text) {                       // a moment that was typed in; null after saying what is wrong
+  const typed = parseTimeToSec(text);
+  if (typed === null || Number.isNaN(typed)) {
+    toast("시간 형식을 확인하세요 (예: 00:01:13.6 또는 1:13.6)", "error");
+    return null;
+  }
+  const time = window.courtClock ? window.courtClock.read(typed) : typed;
+  if (time === null) toast("이 쿼터에 없는 시간입니다. 유튜브 영상의 시간으로 적으세요", "error");
+  return time;
+}
 const pct = (value) => `${Math.round((Number(value) || 0) * 100)}%`;
 
 /* ----------------------------------------------------------- 2. boot / jobs */
@@ -369,7 +384,11 @@ async function startAnalysis() {
   try {
     if (source === "file") {
       if (!state.pickedFile) return toast("먼저 .mp4 / .mov 파일을 선택하세요", "error");
-      await uploadFile(state.pickedFile, { startSec, endSec, targetFps, blurThreshold, sharpWindow });
+      const stay = (event) => event.preventDefault();  // leaving would cut the upload off
+      window.addEventListener("beforeunload", stay);
+      try {
+        await uploadFile(state.pickedFile, { startSec, endSec, targetFps, blurThreshold, sharpWindow });
+      } finally { window.removeEventListener("beforeunload", stay); }
     } else {
       const url = $("#ytUrl").value.trim();
       if (!url) return toast("YouTube 주소를 입력하세요", "error");
@@ -1068,11 +1087,11 @@ function whoRow(player) {
     .sort((first, second) => (first.jersey_number ?? 999) - (second.jersey_number ?? 999));
   const pick = team.map((track) => `<option value="${track.track_id}">${escapeHtml([track.jersey_number != null ? `#${track.jersey_number}` : "", typedName(track)].filter(Boolean).join(" "))}</option>`).join("");
   const events = momentsOf(player).map((event) => `<li>
-      <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtTime(event.t)}</button>
+      <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtMoment(event.t)}</button>
       <span class="event-type ${eventTone(event.type)}">${EVENT_LABEL[event.type] || event.type}</span>
       <select data-give="${event.id}" aria-label="선수 고르기"><option value="">선수 고르기</option>${pick}</select></li>`).join("");
   const seen = (trackOf(player)?.seen || []).filter(([start, end]) => end - start >= 1)
-    .map(([start, end]) => `<button class="btn ghost small" data-watch="${start}" data-lead="0">${fmtTime(start)}–${fmtTime(end)}</button>`).join("");
+    .map(([start, end]) => `<button class="btn ghost small" data-watch="${start}" data-lead="0">${fmtMoment(start)}–${fmtMoment(end)}</button>`).join("");
   return `<tr class="who-row"><td colspan="${STAT_COLUMNS.length + 3}">
     <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 누구인지 알면 선수를 고르세요.</p>
     <ul class="who-list">${events || `<li class="hint">이 줄에 남은 이벤트가 없습니다.</li>`}</ul>
@@ -1128,7 +1147,7 @@ function statRow(row, id) {
   const { key } = state.statOpen;
   const label = STAT_COLUMNS.find(([column]) => column === key)[1];
   const list = statMoments(row, key, id).map((event) => `<li>
-      <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtTime(event.t)}</button>
+      <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtMoment(event.t)}</button>
       <span class="event-type ${eventTone(event.type)}">${EVENT_LABEL[event.type] || event.type}</span>
       <span class="muted">${isShot(event) && shotKind(event) !== "ft" ? shotKind(event) : ""}${helped(event, key) ? ` ${escapeHtml(eventPlayer(event))}` : ""}</span>
       <select data-give="${event.id}" ${helped(event, key) ? "data-helper" : ""} aria-label="선수 고르기"><option value="">${helped(event, key) ? "어시스트 없음" : "— 미지정 —"}</option>${teamOptions(event.team || row.team, doer(event, key))}</select>
@@ -1146,7 +1165,7 @@ const QUESTION = { shot: "공이 골대 근처를 지나갔습니다. 슛이었�
 function questionRow(question) {
   const means = (option) => option.events.map((event) => `${eventPlayer(event) || "?"} ${EVENT_LABEL[event.type]}`).join(" → ");
   return `<div class="event-row ask" data-t="${question.t}" data-type="check" data-id="${question.id}">
-      <span class="t">${fmtTime(question.t)}</span>
+      <span class="t">${fmtMoment(question.t)}</span>
       <div><span class="event-type check">확인 필요</span>${question.team ? ` · ${escapeHtml(teamName(question.team))}` : ""}
         <p>${QUESTION[question.question] || ""}</p>
         <div class="ask-row"><select data-asked aria-label="선수 고르기"><option value="">— 미지정 —</option>${teamOptions(question.team, question.track_id)}</select>
@@ -1283,7 +1302,7 @@ function renderEvents() {
   }
   list.innerHTML = events.map((event) => (event.type === "check" ? questionRow(event) : `
     <div class="event-row" data-t="${event.t}" data-type="${event.type}" data-id="${event.id}">
-      <span class="t">${fmtTime(event.t)}</span>
+      <span class="t">${fmtMoment(event.t)}</span>
       <span><span class="event-type ${eventTone(event.type)}">${EVENT_LABEL[event.type] || event.type}</span>
         ${event.team ? ` · ${escapeHtml(teamName(event.team))}` : ""}
         ${escapeHtml(eventPlayer(event))}${event.review ? ` <span class="unreviewed">검토 전</span>` : ""}
@@ -1336,7 +1355,7 @@ function fillEventPlayers(chosen = "") {
 function openEventForm(event = null) {
   state.editing = event;
   const offset = $("#overlayToggle").checked ? 0 : Number(state.job?.trim_start_s) || 0;
-  $("#evT").value = fmtClock(event ? event.t : currentVideoTime() - offset);
+  $("#evT").value = momentClock(event ? event.t : currentVideoTime() - offset);
   if (event) {
     // older analyses keep a free throw as a shot of the kind "ft"
     const type = event.shot_type === "ft" ? event.type.replace("shot_", "free_throw_") : event.type;
@@ -1360,8 +1379,8 @@ async function submitEvent(ev) {
   const old = state.editing;
   const opt = $("#evType").selectedOptions[0];
   const type = opt.value, who = $("#evPlayer").value, team = $("#evTeam").value;
-  const timeS = parseTimeToSec($("#evT").value);
-  if (timeS === null || Number.isNaN(timeS)) return toast("시간 형식을 확인하세요 (예: 00:01:13.6 또는 1:13.6)", "error");
+  const timeS = readMoment($("#evT").value);
+  if (timeS === null) return;
   const body = {
     type, team,
     track_id: who[0] === "t" ? Number(who.slice(1)) : null,
@@ -1370,7 +1389,7 @@ async function submitEvent(ev) {
     made: type.endsWith("made"),
     rebound_type: null,
   };
-  if (!old || $("#evT").value.trim() !== fmtClock(old.t)) {       // an untouched time keeps its exact frame
+  if (!old || $("#evT").value.trim() !== momentClock(old.t)) {       // an untouched time keeps its exact frame
     body.t = timeS;
     body.frame_index = Math.round(timeS * (state.job?.fps || state.result?.media?.fps || 30));
   }
@@ -1844,9 +1863,9 @@ function showPlayEdit() {
   const index = state.plays.indexOf(play);
   $("#playJoinPrev").disabled = index <= 0;
   $("#playJoinNext").disabled = index >= state.plays.length - 1;
-  $("#playStart").value = fmtClock(play.start_t);
-  $("#playEnd").value = fmtClock(play.end_t);
-  $("#playTeam").value = play.team_in_possession || "home";
+  $("#playStart").value = momentClock(play.start_t);
+  $("#playEnd").value = momentClock(play.end_t);
+  $("#playTeam").value = play.team_in_possession || "";
   $("#playResult").value = play.outcome;
   $("#playRestore").classList.toggle("hidden", !state.plays.some((play) => play.edited));
 }
@@ -1871,14 +1890,12 @@ async function changePlay(body) {
 
 function savePlayEdit() {
   const play = state.selectedPlay;
-  const start = parseTimeToSec($("#playStart").value), end = parseTimeToSec($("#playEnd").value);
-  if (start === null || end === null || Number.isNaN(start) || Number.isNaN(end)) {
-    return toast("시간 형식을 확인하세요 (예: 00:01:13.6 또는 1:13.6)", "error");
-  }
+  const start = readMoment($("#playStart").value), end = start === null ? null : readMoment($("#playEnd").value);
+  if (end === null) return;
   const body = { action: "change" };
-  if (Math.abs(start - play.start_t) > 0.06) body.start_t = start;
-  if (Math.abs(end - play.end_t) > 0.06) body.end_t = end;
-  if ($("#playTeam").value !== play.team_in_possession) body.team = $("#playTeam").value;
+  if ($("#playStart").value.trim() !== momentClock(play.start_t)) body.start_t = start;
+  if ($("#playEnd").value.trim() !== momentClock(play.end_t)) body.end_t = end;
+  if ($("#playTeam").value !== (play.team_in_possession || "")) body.team = $("#playTeam").value;
   if ($("#playResult").value !== play.outcome) body.outcome = $("#playResult").value;
   if (Object.keys(body).length > 1) changePlay(body);
 }
@@ -1887,8 +1904,8 @@ function setupPlayEdit() {
   $("#playJoinPrev").addEventListener("click", () => changePlay({ action: "merge_prev" }));
   $("#playJoinNext").addEventListener("click", () => changePlay({ action: "merge_next" }));
   $("#playSplit").addEventListener("click", () => changePlay({ action: "split", t: state.t }));
-  $("#playStartHere").addEventListener("click", (event) => { event.preventDefault(); $("#playStart").value = fmtClock(state.t); });
-  $("#playEndHere").addEventListener("click", (event) => { event.preventDefault(); $("#playEnd").value = fmtClock(state.t); });
+  $("#playStartHere").addEventListener("click", (event) => { event.preventDefault(); $("#playStart").value = momentClock(state.t); });
+  $("#playEndHere").addEventListener("click", (event) => { event.preventDefault(); $("#playEnd").value = momentClock(state.t); });
   $("#playSaveEdit").addEventListener("click", savePlayEdit);
   $("#playDelete").addEventListener("click", () => { if (confirm("이 플레이를 목록에서 삭제할까요?")) changePlay({ action: "delete" }); });
   $("#playRestore").addEventListener("click", () => {
@@ -1923,7 +1940,7 @@ function renderPlays() {
       : "";
     return `<div class="play-item ${state.selectedPlay?.id === play.id ? "active" : ""}" data-play="${play.id}">
       <span class="p-label"><span><span>${escapeHtml(playLabel(play))}</span>${play.review ? ` <span class="unreviewed">검토 전</span>` : ""}</span>
-        <span class="p-sub">${fmtTime(play.start_t)}–${fmtTime(play.end_t)} · ${play.outcome} · ${play.points}PTS${escapeHtml(inb + def)}</span></span>
+        <span class="p-sub">${fmtMoment(play.start_t)}–${fmtMoment(play.end_t)} · ${play.outcome} · ${play.points}PTS${escapeHtml(inb + def)}</span></span>
       <span class="chip ${conf > 0.6 ? "good" : conf > 0.3 ? "warn" : "bad"}">락 ${pct(conf)}</span>
     </div>`;
   }).join("");
