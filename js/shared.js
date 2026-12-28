@@ -234,7 +234,7 @@
     document.head.append(script);
   }));
 
-  const PLAYING = 1, PAUSED = 2, BUFFERING = 3, ENDED = 0;
+  const PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5, ENDED = 0;
 
   /* A quarter is made of pieces of the game: [start in the quarter, start in the
    * game, length]. app.js only knows the time in the quarter. */
@@ -329,12 +329,16 @@
       this.player = this.making = null;
     }
 
-    // before the first play YouTube only shows a still, and a jump would start it
+    // before the first play YouTube only shows a still, and a jump would start it;
+    // sent a moment later, because YouTube loses a play that comes together with it
     cue(time) {
       this.started = false;
       this.state = PAUSED;
       this.at = time;
-      this.player.cueVideoById({ videoId: this.clip.video, startSeconds: this.toGame(time) });
+      this.cueing ||= setTimeout(() => {
+        this.cueing = null;
+        if (!this.started) this.player?.cueVideoById({ videoId: this.clip.video, startSeconds: this.toGame(this.at) });
+      });
       setTimeout(() => this.tell("seeked"));
     }
 
@@ -363,7 +367,7 @@
       if (!this.player) return;
       if (this.started) this.player.playVideo();
       else {                                       // a play right after a cue is lost: load it instead
-        this.started = true;
+        this.started = this.again = true;
         this.asked = { time: this.at, since: performance.now() };
         this.player.loadVideoById({ videoId: this.clip.video, startSeconds: this.toGame(this.at) });
       }
@@ -379,6 +383,10 @@
 
     changed(now) {
       const before = this.state;
+      if (now === CUED && this.started && this.wanted && this.again) {     // it only got ready: ask once more
+        this.again = false;
+        this.player.playVideo();
+      }
       if (now !== PLAYING && now !== PAUSED && now !== BUFFERING && now !== ENDED) return;
       if (now !== PLAYING && before === PLAYING && !this.asked) this.at = this.toQuarter(this.player.getCurrentTime()).time;
       this.state = now;

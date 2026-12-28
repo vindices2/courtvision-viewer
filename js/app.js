@@ -722,14 +722,14 @@ function renderSections() {
     state.game.late = true;                    // redrawn when the typing is done
     return;
   }
-  // whose points they are is said once, in the heading: over the scoreboard's column,
-  // or over the points found where nothing tells which side of the scoreboard is whose
-  const { teams, board_turned: turned } = state.game, named = teams?.home !== "Home" || teams?.away !== "Away";
+  // whose points they are is said in the headings; not over the scoreboard's column
+  // while nothing tells which side of the scoreboard is whose
+  const { teams, board_turned: turned } = state.game;
   const score = (points) => (points ? `${points[0]} : ${points[1]}` : "—");
   const board = (points) => score(points && turned ? [points[1], points[0]] : points);
-  const sides = named ? `${teams.home} : ${teams.away}` : "";
+  const sides = `${teams?.home || "Home"} : ${teams?.away || "Away"}`;
   $("#boardTeams").textContent = turned == null ? "" : sides;
-  $("#pointTeams").textContent = turned == null ? sides : "";
+  $("#pointTeams").textContent = sides;
   $("#sectionRows").innerHTML = state.game.sections.map((section, index) => {
     const locked = section.job ? "disabled" : "";
     const field = (name, value, label) => `<input type="text" data-row="${index}" data-field="${name}" value="${value}" aria-label="${label}" ${locked} />`;
