@@ -18,7 +18,7 @@
 .shared-game + .shared-game { border-top: 1px solid var(--line, #223); }
 .shared-game > div:first-child { display: grid; gap: 2px; }
 /* the first page: only the games; a game's own page: only that game */
-.home main > :not(#sharedGames), .shared:not(.home) #sharedAsk { display: none !important; }
+.home main > :not(#sharedGames, #sharedAsk), .shared:not(.home) #sharedAsk { display: none !important; }
 a.shared-game { color: inherit; text-decoration: none; padding: 14px 10px; margin: 0 -10px; border-radius: 10px; }
 a.shared-game:hover, a.shared-game:focus-visible { background: rgba(255, 255, 255, .05); }
 .shared-back { display: inline-block; margin-bottom: 4px; color: var(--muted); font-size: 13px; text-decoration: none; }
@@ -41,9 +41,9 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 .shared-edit .row { flex-wrap: wrap; justify-content: flex-end; }
 .shared-edit .btn.active { border-color: var(--home); }
 .shared-edit .votes { font-variant-numeric: tabular-nums; }
-.shared #sharedAsk { margin-top: 10px; }
-#sharedAsk summary { cursor: pointer; font-weight: 600; }
+#gameFilter { flex-wrap: wrap; }
 #sharedAskRows { max-height: 360px; overflow-y: auto; }
 .ask-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.ask-form input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #0c1219; color: var(--text); font: inherit; font-size: 13.5px; }
 .ask-form #askLink { flex: 1 1 220px; min-width: 0; }
 .ask-form input:not(#askLink) { flex: 0 1 120px; min-width: 0; }

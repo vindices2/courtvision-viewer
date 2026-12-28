@@ -29,9 +29,8 @@
       this.page = page;
       document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("askForm").addEventListener("submit", (event) => { event.preventDefault(); this.ask(); });
-        document.getElementById("sharedAsk").addEventListener("toggle", (event) => {
-          if (event.target.open) { this.signIn?.load().catch(() => {}); this.draw(); }
-        });
+        // fetched before the button is pressed: browsers only allow a popup right after a press
+        document.getElementById("askForm").addEventListener("focusin", () => this.signIn?.load().catch(() => {}));
         document.getElementById("sharedAskRows").addEventListener("click", async ({ target }) => {
           if (target.dataset.watch) page.open(target.dataset.watch);
           if (!target.dataset.withdraw) return;
@@ -46,8 +45,10 @@
       const box = document.getElementById("sharedAsk");
       box.classList.toggle("hidden", !signIn || !log || log.mode === "off");
       document.getElementById("askForm").classList.toggle("hidden", log?.mode !== "edit");
-      if (box.open) this.draw();
-      document.getElementById("sharedAskCount").textContent = String(this.waiting().length);
+      if (document.body.classList.contains("home")) this.draw();
+      const count = document.getElementById("sharedAskCount"), waiting = this.waiting().length;
+      count.textContent = String(waiting);
+      count.classList.toggle("hidden", !waiting);
     }
 
     waiting() { return this.rows.filter((row) => ["open", "queued"].includes(row.state) && !this.posted(row)); }
@@ -65,10 +66,12 @@
       const video = videoOf(field("askLink").value.trim()), start = seconds(field("askStart").value), end = seconds(field("askEnd").value);
       if (!video) return say("YouTube 링크가 아닙니다");
       if (Number.isNaN(start) || Number.isNaN(end) || (end != null && end <= (start ?? 0))) return say("시작과 끝 시간을 확인하세요");
-      if (!this.signIn.uid) return this.page.sign();
       if (this.asking) return;                   // pressed twice
       this.asking = true;
-      try { await this.send(video, start, end); } finally { this.asking = false; }
+      try {
+        if (!this.signIn.uid) await this.page.sign();
+        if (this.signIn.uid) await this.send(video, start, end);
+      } finally { this.asking = false; }
     }
 
     async send(video, start, end) {

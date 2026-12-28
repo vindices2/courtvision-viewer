@@ -18,14 +18,14 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
 
-  <link rel="stylesheet" href="css/styles.css?v=20261228c" />
-  <script src="js/i18n.js?v=20261228c"></script>
-  <link rel="stylesheet" href="css/shared.css?v=20261228c" />
-  <script src="js/edits.js?v=20261228c"></script>
-  <script src="js/edit_log.js?v=20261228c"></script>
-  <script src="js/sign_in.js?v=20261228c"></script>
-  <script src="js/requests.js?v=20261228c"></script>
-  <script src="js/shared.js?v=20261228c"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261228d" />
+  <script src="js/i18n.js?v=20261228d"></script>
+  <link rel="stylesheet" href="css/shared.css?v=20261228d" />
+  <script src="js/edits.js?v=20261228d"></script>
+  <script src="js/edit_log.js?v=20261228d"></script>
+  <script src="js/sign_in.js?v=20261228d"></script>
+  <script src="js/requests.js?v=20261228d"></script>
+  <script src="js/shared.js?v=20261228d"></script>
 </head>
 <body class="shared">
   <header class="topbar">
@@ -53,7 +53,7 @@
   </header>
 
   <main>
-    <section class="card" id="sharedGames"><div class="card-head"><h2>경기</h2></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details><details id="sharedAsk" class="hidden"><summary><span>영상 요청</span> <span class="chip" id="sharedAskCount">0</span></summary><form id="askForm" class="ask-form"><input id="askLink" required maxlength="300" placeholder="YouTube 링크" aria-label="YouTube 링크" /><input id="askStart" maxlength="8" placeholder="시작 0:00:00" aria-label="경기 시작 시간" /><input id="askEnd" maxlength="8" placeholder="끝 0:00:00" aria-label="경기 끝 시간" /><button class="btn primary small">요청</button></form><p class="hint">한 영상에 여러 경기가 있으면 경기의 시작과 끝 시간을 넣으세요. 승인되면 순서대로 분석합니다.</p><div id="sharedAskRows"></div></details></section>
+    <section class="card" id="sharedGames"><div class="card-head"><h2>경기</h2><div class="segmented hidden" id="gameFilter" role="group" aria-label="팀"></div></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details></section><section class="card hidden" id="sharedAsk"><div class="card-head"><h2>영상 요청</h2><span class="chip" id="sharedAskCount">0</span></div><form id="askForm" class="ask-form"><input id="askLink" required maxlength="300" placeholder="YouTube 링크" aria-label="YouTube 링크" /><input id="askStart" maxlength="8" placeholder="시작 0:00:00" aria-label="경기 시작 시간" /><input id="askEnd" maxlength="8" placeholder="끝 0:00:00" aria-label="경기 끝 시간" /><button class="btn primary small">요청</button></form><p class="hint">한 영상에 여러 경기가 있으면 경기의 시작과 끝 시간을 넣으세요. 승인되면 순서대로 분석합니다.</p><div id="sharedAskRows"></div></section>
     <!-- ================= 업로드 / 분석 시작 ================= -->
     <section class="card upload-card" id="uploadCard">
       <div class="card-head">
@@ -524,6 +524,6 @@
   </main>
 
   <div class="toast-wrap" id="toastWrap"></div>
-  <script src="js/app.js?v=20261228c" type="module"></script>
+  <script src="js/app.js?v=20261228d" type="module"></script>
 </body>
 </html>

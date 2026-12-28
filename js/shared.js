@@ -430,7 +430,13 @@
 
   async function showGames() {
     const all = await contents, { clips } = all, home = !opened;
-    const games = home ? all.games : [gameOf(all, opened)];
+    const teamsOf = (game) => [game.teams?.home, game.teams?.away].filter((name) => name && !["Home", "Away"].includes(name));
+    const teams = [...new Set(all.games.flatMap(teamsOf))].sort((one, two) => one.localeCompare(two, "ko"));
+    const team = teams.includes(link().get("team")) ? link().get("team") : "";
+    const filter = document.getElementById("gameFilter");
+    filter.classList.toggle("hidden", !home || !teams.length);
+    filter.innerHTML = ["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("");
+    const games = !home ? [gameOf(all, opened)] : team ? all.games.filter((game) => teamsOf(game).includes(team)) : all.games;
     const button = (id, label, points, names) => `<button type="button" ${points && names ? `title="${escape(`${names.home} ${points[0]} : ${points[1]} ${names.away}`)}"` : ""} class="btn ghost small${id === opened ? " active" : ""}" data-go="${id}"
         aria-pressed="${id === opened}"><span>${label}</span>${points ? ` <small>${points[0]} : ${points[1]}</small>` : ""}</button>`;
     const rows = await Promise.all(games.map(async (game) => {
@@ -447,7 +453,7 @@
           ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)], game.teams)
           : `<button type="button" class="btn ghost small" disabled title="아직 분석하지 않았습니다">${quarter.quarter}Q</button>`)).join("")}</div></div>`;
     }));
-    if (home !== !opened) return;                // gone elsewhere meanwhile
+    if (home !== !opened || (home && team !== (document.querySelector("#gameFilter .active")?.dataset.team ?? ""))) return;  // gone elsewhere meanwhile
     document.getElementById("sharedList").innerHTML = (home ? "" : `<a class="shared-back" href="${escape(linkTo(null))}">← 경기 목록</a>`) + rows.join("");
   }
 
@@ -556,6 +562,15 @@
       const id = event.target.closest("[data-go]")?.dataset.go;
       if (id) document.dispatchEvent(new CustomEvent("open-job", { detail: id }));
     });
+    // kept in the address, so it is still chosen after coming back from a game
+    document.getElementById("gameFilter").addEventListener("click", (event) => {
+      const team = event.target.closest("[data-team]")?.dataset.team, now = link();
+      if (team === undefined) return;
+      if (team) now.set("team", team); else now.delete("team");
+      history.replaceState(null, "", `#${now}`);
+      document.getElementById("brand").href = linkTo(null);
+      showGames();
+    });
     document.getElementById("sharedMe").addEventListener("click", (event) => {
       const way = event.target.closest("[data-sign]")?.dataset.sign;
       if (way) sign(way);
@@ -590,6 +605,7 @@
       scrollTo(0, 0);
       showGames();
       showEdits();
+      if (log) showAsking();
     };
     if (!ids.includes(link().get("open"))) route();
     // a slow database must not hold up the game
