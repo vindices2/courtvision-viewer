@@ -80,8 +80,8 @@ const fmtClock = (seconds) => {
 };
 // Moments of a quarter are shown in the time of the video that is playing. In the app that is
 // the quarter itself; the shared page (js/shared.js) plays the whole game from YouTube.
-const shownTime = (seconds) => window.courtClock?.shown(seconds) ?? seconds;
-const fmtMoment = (seconds) => fmtTime(shownTime(seconds));
+const shownTime = (seconds, quarter) => window.courtClock?.shown(seconds, quarter) ?? seconds;
+const fmtMoment = (seconds, quarter) => fmtTime(shownTime(seconds, quarter));
 const momentClock = (seconds) => fmtClock(shownTime(seconds));
 function readMoment(text) {                       // a moment that was typed in; null after saying what is wrong
   const typed = parseTimeToSec(text);
@@ -234,10 +234,13 @@ function bindUi() {
     if ($("#eventForm").classList.contains("hidden") || state.editing) openEventForm();
     else $("#eventForm").classList.add("hidden");
   });
-  $("#evTeam").addEventListener("change", () => fillEventPlayers());
+  $("#evTeam").addEventListener("change", () => { fillEventPlayers(); fillHelper(); });
+  $("#evType").addEventListener("change", () => fillHelper());
+  $("#evPlayer").addEventListener("change", () => fillHelper());
   $("#runNow").addEventListener("click", () => openJob($("#runNow").dataset.job));
   $("#cancelEvent").addEventListener("click", () => $("#eventForm").classList.add("hidden"));
   $("#eventForm").addEventListener("submit", submitEvent);
+  bindGameBox();
 
   $("#lineupToggle").addEventListener("click", () => showLineups($("#lineupBody").classList.contains("hidden")));
   $("#lineupBody").addEventListener("submit", saveLineups);
@@ -705,8 +708,8 @@ async function updateGame(id) {
   const key = JSON.stringify([jobs, game.teams]);
   $("#gameBox").classList.toggle("hidden", !done);
   if (done && key !== before?.key) {
-    const box = await api(`/api/jobs/${id}/stats`);
-    if (id === state.jobId) renderGameBox(box, game.teams);
+    await showGameBox(id, game.teams);
+    if (id !== state.jobId) return;
   }
   game.key = key;
 }
@@ -796,15 +799,121 @@ async function startSections(only = null) {
   await watch();
 }
 
+/* The whole game's numbers lead to their moments in every quarter. A row's id is the one
+ * the server gives it (stats_playbook.merge_box_scores). */
+const otherSide = (team) => (team === "home" ? "away" : "home");
+function gameRowOf(quarter, at, trackId, eventTeam) {
+  const track = trackId == null ? null : quarter.tracks.find((each) => each.track_id === trackId);
+  const own = track?.team || eventTeam || "home", team = quarter.turned ? otherSide(own) : own;
+  if (!track) return { team, id: `game:${team}-unassigned:${team}` };
+  if (track.player_id) return { team, id: track.player_id };
+  return { team, id: track.jersey_number != null ? `game:${team}-${track.jersey_number}` : `game:${at}-track:${track.track_id}` };
+}
+
+// every moment of a row; with a column's key only those that count there
+function gameMoments(id, key) {
+  return (state.moments || []).flatMap((quarter, at) => quarter.events.filter((event) => (key ? STAT_EVENTS[key](event) : EVENT_LABEL[event.type] && event.type !== "pass")).filter((event) => {
+    const who = key ? doer(event, key) : event.track_id ?? null, row = gameRowOf(quarter, at, who, event.team);
+    if (!id.startsWith("total:")) return row.id === id;
+    const team = event.team ? (quarter.turned ? otherSide(event.team) : event.team) : row.team;
+    return id === `total:${team}`;
+  }).map((event) => ({ event, quarter })));
+}
+
+const quarterName = (id) => { const section = state.game?.sections.find((each) => each.job?.id === id); return section ? `${section.quarter}Q` : ""; };
+
+function gameOpenRow(row, id, name) {
+  const open = state.gameOpen;
+  if (open?.id !== id) return "";
+  const list = gameMoments(id, open.key).map(({ event, quarter }) => {
+    const help = !!open.key && helped(event, open.key), who = open.key ? doer(event, open.key) : event.track_id ?? null;
+    const helper = help ? quarter.tracks.find((track) => track.track_id === event.track_id)?.jersey_number : null;
+    return `<li><button class="btn ghost small" data-moment="${event.t}" data-quarter="${quarter.id}">▶ <span translate="no">${quarterName(quarter.id)}</span> ${fmtMoment(event.t, quarter.id)}</button>
+      <span class="event-type ${eventTone(event.type)}">${EVENT_LABEL[event.type] || event.type}</span>
+      <span class="muted">${isShot(event) && shotKind(event) !== "ft" ? shotKind(event) : ""}${helper != null ? ` #${helper}` : ""}</span>
+      <select data-give="${event.id}" data-quarter="${quarter.id}" ${help ? "data-helper" : ""} aria-label="선수 고르기"><option value="">${help ? "어시스트 없음" : "— 미지정 —"}</option>${
+        teamOptions(quarter.tracks.find((track) => track.track_id === who)?.team || event.team, who, quarter.tracks)}</select></li>`;
+  }).join("");
+  return `<tr class="who-row"><td colspan="${STAT_COLUMNS.length + 3}">
+    <p class="stat-head"><b>${name}</b> <b>${open.key ? STAT_COLUMNS.find(([column]) => column === open.key)[1] : ""}</b></p>
+    <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 선수가 없거나 틀렸으면 여기서 고르세요.</p>
+    <ul class="who-list">${list || `<li class="hint">이 줄에 남은 이벤트가 없습니다.</li>`}</ul></td></tr>`;
+}
+
+// play a moment of any quarter without leaving the table
+function watchGame(quarter, time) {
+  const video = $("#gameVideo");
+  $("#gamePlayer").classList.remove("hidden");
+  $("#gamePlayerTitle").textContent = `${quarterName(quarter)} ${fmtMoment(time, quarter)}`;
+  state.gameAsk = { quarter, at: Math.max(0, time - REWIND_S) };
+  if (video.dataset.quarter === quarter && video.readyState > 0) return playAsked();
+  video.dataset.quarter = quarter;
+  video.src = `/api/jobs/${quarter}/video/annotated`;
+}
+function playAsked() {
+  const video = $("#gameVideo"), ask = state.gameAsk;
+  if (!ask || video.dataset.quarter !== ask.quarter) return;
+  state.gameAsk = null;
+  video.currentTime = ask.at;
+  video.play()?.catch?.(() => {});
+}
+function closeGamePlayer() {
+  state.gameAsk = null;
+  $("#gameVideo").pause();
+  $("#gamePlayer").classList.add("hidden");
+}
+
+async function showGameBox(id, names) {
+  const [box, { quarters }] = await Promise.all([api(`/api/jobs/${id}/stats`), api(`/api/jobs/${id}/moments`)]);
+  if (id !== state.jobId) return;
+  state.moments = quarters;
+  renderGameBox(box, names);
+}
+
+function bindGameBox() {
+  $("#gameVideo").addEventListener("loadedmetadata", playAsked);
+  $("#gamePlayerClose").addEventListener("click", closeGamePlayer);
+  document.addEventListener("job-opened", () => { closeGamePlayer(); state.gameOpen = null; state.moments = null; });
+  $("#gameRows").addEventListener("click", ({ target }) => {
+    const moment = target.closest("[data-moment]"), cell = target.closest("[data-stat]"), who = target.closest("[data-who]");
+    if (moment) return watchGame(moment.dataset.quarter, Number(moment.dataset.moment));
+    if (!cell && !who) return;
+    const id = cell ? cell.dataset.row : who.dataset.who, key = cell ? cell.dataset.stat : null;
+    state.gameOpen = state.gameOpen?.id === id && state.gameOpen.key === key ? null : { id, key };
+    renderGameBox(...state.gameBox);
+    $$(cell ? "#gameRows [data-stat]" : "#gameRows [data-who]").find((button) => (cell ? button.dataset.row === id && button.dataset.stat === key : button.dataset.who === id))?.focus({ preventScroll: true });
+  });
+  $("#gameRows").addEventListener("change", async ({ target }) => {
+    if (!target.dataset.give) return;
+    const who = target.value ? Number(target.value) : null, id = state.jobId;
+    target.disabled = true;
+    try {
+      await api(`/api/jobs/${target.dataset.quarter}/events/${target.dataset.give}`, { method: "PATCH",
+        body: JSON.stringify("helper" in target.dataset ? { assisted_by_track: who } : { track_id: who, player_id: null }) });
+      toast("선수를 지정했습니다", "ok");
+    } catch (err) { toast(err.message, "error"); }
+    if (id === state.jobId) await showGameBox(id, state.game.teams);
+  });
+}
+
 function renderGameBox(box, names) {
+  state.gameBox = [box, names];
+  const cell = (row, key, id) => {
+    const text = statText(row, key), open = state.gameOpen?.id === id && state.gameOpen.key === key;
+    return !STAT_EVENTS[key] || !(statValue(row, key) > 0) ? text
+      : `<button type="button" class="stat-link${open ? " open" : ""}" data-stat="${key}" data-row="${escapeHtml(id)}" aria-expanded="${open}" title="이 숫자의 장면 보기">${text}</button>`;
+  };
+  const nobody = (player) => player.jersey_number == null && /^game:\w+-(unassigned|track):/.test(player.player_id);
   const team = (side) => escapeHtml(names[side] || side);
   $("#gameHead").innerHTML = `<tr><th>선수</th><th>팀</th>${STAT_COLUMNS.map(([key, label]) => `<th${statHelp(key)}>${label}</th>`).join("")}<th>MIN</th></tr>`;
   $("#gameRows").innerHTML = box.players.map((player) => `<tr class="team-${player.team}">
       <td><span class="name-cell">${player.jersey_number != null ? `<span class="tiny-jersey">#${player.jersey_number}</span>` : ""}${
-        player.name === `#${player.jersey_number}` ? "" : escapeHtml(player.name === "Unassigned" ? "미지정" : player.name)}</span></td><td>${team(player.team)}</td>
-      ${STAT_COLUMNS.map(([key]) => `<td>${statText(player, key)}</td>`).join("")}<td>${(player.seconds_played / 60).toFixed(1)}</td></tr>`).join("")
+        player.name === `#${player.jersey_number}` ? "" : escapeHtml(player.name === "Unassigned" ? "미지정" : player.name)}${
+        nobody(player) ? `<button class="btn ghost small" data-who="${escapeHtml(player.player_id)}" aria-expanded="${state.gameOpen?.id === player.player_id && !state.gameOpen.key}">누구인지 찾기</button>` : ""}</span></td><td>${team(player.team)}</td>
+      ${STAT_COLUMNS.map(([key]) => `<td>${cell(player, key, player.player_id)}</td>`).join("")}<td>${(player.seconds_played / 60).toFixed(1)}</td></tr>${
+        gameOpenRow(player, player.player_id, player.jersey_number != null ? `#${player.jersey_number}` : player.name === "Unassigned" ? "미지정" : escapeHtml(player.name))}`).join("")
     + box.teams.map((side) => `<tr class="total"><td>TOTAL</td><td>${team(side.team)}</td>
-      ${STAT_COLUMNS.map(([key]) => `<td>${statText(side, key)}</td>`).join("")}<td></td></tr>`).join("");
+      ${STAT_COLUMNS.map(([key]) => `<td>${cell(side, key, `total:${side.team}`)}</td>`).join("")}<td></td></tr>${gameOpenRow(side, `total:${side.team}`, team(side.team))}`).join("");
   const points = (side) => box.teams.find((team) => team.team === side)?.PTS ?? 0;
   $("#gameScore").innerHTML = scoreOf(names, points("home"), points("away"));
   $("#gameCsv").href = `/api/jobs/${state.jobId}/stats/export.csv`;
@@ -1136,7 +1245,7 @@ function statCell(row, key, id) {
     aria-expanded="${open}" title="이 숫자의 장면 보기">${text}</button>`;
 }
 
-const teamOptions = (team, chosen) => state.tracks
+const teamOptions = (team, chosen, tracks = state.tracks) => tracks
   .filter((track) => track.team === team && (track.jersey_number != null || typedName(track) || track.track_id === chosen))
   .sort((first, second) => (first.jersey_number ?? 999) - (second.jersey_number ?? 999))
   .map((track) => `<option value="${track.track_id}" ${track.track_id === chosen ? "selected" : ""}>${escapeHtml(
@@ -1252,6 +1361,24 @@ const eventPlayer = (event) => {               // the shirt number; the name onl
   return track?.jersey_number != null ? `#${track.jersey_number}` : event.player_name || track?.name || "";
 };
 
+const basketFromPlay = (event) => event.type === "shot_made" && event.shot_type !== "ft";
+const helperText = (event) => {
+  if (!basketFromPlay(event) || event.assisted_by_track == null) return "";
+  const who = eventPlayer({ track_id: event.assisted_by_track });
+  return who ? `<span class="helper"> · <span>어시스트</span> ${escapeHtml(who)}</span>` : "";
+};
+
+// Who passed to this player right before a basket, from the passes that were seen.
+function passerBefore(timeS, team, scorer) {
+  if (scorer == null) return null;
+  const before = state.events.filter((event) => event.t < timeS - 0.05 && timeS - event.t <= 5 && event.team === team && event.track_id != null
+    && event.type === "pass" && event.detail === `to track ${scorer}` && event.track_id !== scorer).pop();
+  // a shot, a rebound or a lost ball in between: the pass did not lead to this basket
+  const broken = before && state.events.some((event) => event.t > before.t && event.t < timeS - 0.3
+    && /^(shot|free_throw|rebound|turnover|steal|block)/.test(event.type) && event.id !== state.editing?.id);
+  return before && !broken ? before.track_id : null;
+}
+
 // Light up what is happening in the video right now and keep it in view.
 // A shot's time is when the ball reaches the rim, so it starts a bit earlier.
 function followVideo(jump = false) {
@@ -1306,6 +1433,7 @@ function renderEvents() {
       <span><span class="event-type ${eventTone(event.type)}">${EVENT_LABEL[event.type] || event.type}</span>
         ${event.team ? ` · ${escapeHtml(teamName(event.team))}` : ""}
         ${escapeHtml(eventPlayer(event))}${event.review ? ` <span class="unreviewed">검토 전</span>` : ""}
+        ${helperText(event)}
         <span class="muted">${event.shot_type ? event.shot_type : ""} ${event.detail ? "· " + escapeHtml(event.detail) : ""}</span></span>
       <span class="event-actions">
         <button class="icon-btn" data-edit="${event.id}">수정</button>
@@ -1351,6 +1479,19 @@ function fillEventPlayers(chosen = "") {
   if ($("#evPlayer").selectedIndex < 0) $("#evPlayer").value = "";
 }
 
+// The passer of a basket: kept, or looked up again once somebody else is the scorer.
+function fillHelper(keep = null) {
+  const opt = $("#evType").selectedOptions[0], team = $("#evTeam").value, who = $("#evPlayer").value;
+  const basket = opt?.value === "shot_made";
+  $("#evHelperField").classList.toggle("hidden", !basket);
+  const scorer = who[0] === "t" ? Number(who.slice(1)) : null;
+  const typed = parseTimeToSec($("#evT").value), time = window.courtClock ? window.courtClock.read(typed) ?? NaN : typed;
+  const chosen = !basket ? null : keep ?? passerBefore(state.editing && $("#evT").value.trim() === momentClock(state.editing.t) ? state.editing.t : time, team, scorer);
+  $("#evHelper").innerHTML = `<option value="">어시스트 없음</option>${teamOptions(team, chosen)}`;
+  $("#evHelper").querySelector(`option[value="${scorer}"]`)?.remove();
+  $("#evHelper").value = chosen == null || chosen === scorer ? "" : String(chosen);
+}
+
 // One form for a new event and for changing an old one.
 function openEventForm(event = null) {
   state.editing = event;
@@ -1365,6 +1506,8 @@ function openEventForm(event = null) {
     $("#evTeam").value = event.team || "home";
   }
   fillEventPlayers(!event ? "" : event.track_id != null ? `t${event.track_id}` : event.player_id ? `p${event.player_id}` : "");
+  const sure = event && basketFromPlay(event) && (event.assisted_by_track != null || event.track_id != null);
+  fillHelper(sure ? event.assisted_by_track ?? "" : null);
   $("#eventForm").classList.remove("hidden");
   $("#eventForm").scrollIntoView({ block: "nearest" });
 }
@@ -1399,9 +1542,12 @@ async function submitEvent(ev) {
   }
   if (old && (old.type !== type || type === "rebound")) body.detail = body.rebound_type ? `${body.rebound_type} rebound` : "";
   else if (!old && body.rebound_type) body.detail = `${body.rebound_type} rebound`;
+  const helper = type === "shot_made" && $("#evHelper").value ? Number($("#evHelper").value) : null;
+  if (old && (helper !== null || old.assisted_by_track != null)) body.assisted_by_track = helper;
   try {
-    await api(`/api/jobs/${state.jobId}/events${old ? `/${old.id}` : ""}`,
+    const saved = await api(`/api/jobs/${state.jobId}/events${old ? `/${old.id}` : ""}`,
       { method: old ? "PATCH" : "POST", body: JSON.stringify(body) });
+    if (!old && helper !== null) await api(`/api/jobs/${state.jobId}/events/${saved.id}`, { method: "PATCH", body: JSON.stringify({ assisted_by_track: helper }) });
     $("#eventForm").classList.add("hidden");
     state.editing = null;
     await refreshResult();
@@ -1421,6 +1567,7 @@ async function refreshResult() {
 }
 
 async function resultChanged() {
+  if (state.job?.kind === "game" && state.gameBox && state.game) return showGameBox(state.jobId, state.game.teams);
   if (!state.result) return;
   const id = state.jobId;
   await refreshResult();

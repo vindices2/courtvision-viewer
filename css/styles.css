@@ -486,6 +486,10 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .section-still figcaption { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
 #addSection { margin-top: 10px; }
 #gameBox { margin: 18px 0; }
+/* a moment from the whole game's box score: stays in the corner, so the table keeps its place */
+.game-player { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: min(460px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 12px 40px rgba(0,0,0,.55); }
+.game-player .row { justify-content: space-between; margin-bottom: 8px; }
+.game-player video, .game-player youtube-video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
 @media (max-width: 900px) { .game-grid { grid-template-columns: minmax(0, 1fr); } }
 .job-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
 .job-row .j-name { min-width: 0; overflow-wrap: anywhere; }

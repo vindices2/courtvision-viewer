@@ -448,7 +448,10 @@
       points.push(turn[quarter] ? sums.reverse() : sums);
       // merged in the order the server builds them
       for (const own of sorted(box.players, (row) => [Number(row.team !== "home"), -row.PTS, -row.REB, row.name])) {
-        if (turn[quarter]) own.team = own.team === "home" ? "away" : "home";
+        if (turn[quarter]) {
+          own.team = own.team === "home" ? "away" : "home";
+          if (own.player_id.startsWith("unassigned:")) own.player_id = `unassigned:${own.team}`;
+        }
         const { player_id: id, jersey_number: jersey } = own, known = !/^(track|unassigned):/.test(id);
         const key = known || id.startsWith("unassigned:") ? [own.team, id] : jersey !== null ? [own.team, jersey] : [quarter, id];
         const row = rows.get(key.join("\n"));

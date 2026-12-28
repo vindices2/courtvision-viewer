@@ -56,6 +56,10 @@
       return what.endsWith(".csv") ? CourtEdits.csv(box) : box;
     }
     if (what === "sections" && answers[path]) return sections(id, answers[path]);
+    if (what === "moments" && answers[`/api/jobs/${id}`]) {
+      const ids = quartersOf(gameOf(await contents, id)), quarters = await Promise.all(ids.map(counted)), turned = CourtEdits.turned(quarters);
+      return { quarters: quarters.map(({ events, tracks }, at) => ({ id: ids[at], turned: turned[at], events, tracks })) };
+    }
     if (what === "progress" && answers[`/api/jobs/${id}`]) return { id, status: "completed", stage: "done", progress: 100, message: "", gpus: [] };
     if (what === "lineups") return { lineups: [], suggested: [] };
     return answers[path];
@@ -250,10 +254,11 @@
   }
 
   // the times on the page are YouTube's, also those that are typed in
-  let openClip = null;
+  let openClip = null, allClips = {};
+  contents.then(({ clips }) => { allClips = clips; }, () => {});
   const videoTime = (clip) => (time) => (clip ? toGame(clip, time) : time);
   window.courtClock = {
-    shown: (time) => videoTime(openClip)(time),
+    shown: (time, quarter) => videoTime(quarter ? allClips[quarter] : openClip)(time),
     read(time) {                                  // null: not in this quarter
       if (!openClip) return time;
       const { pieces, offset } = openClip, last = pieces.at(-1);
@@ -428,6 +433,9 @@
     return `#${to}`;
   };
 
+  const STAGES = { group: "예선", regular: "정규 경기", quarter: "8강", semi: "준결승", third: "3·4위전", final: "결승" };
+  const stageOf = (game) => (STAGES[game.stage] ? ` <span class="chip stage">${STAGES[game.stage]}</span>` : "");
+
   async function showGames() {
     const all = await contents, { clips } = all, home = !opened;
     const teamsOf = (game) => [game.teams?.home, game.teams?.away].filter((name) => name && !["Home", "Away"].includes(name));
@@ -444,11 +452,11 @@
       const sum = whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
       if (home) {
         return `<a class="shared-game" href="${escape(linkTo(game.id || game.quarters.find((quarter) => quarter.id)?.id))}">
-          <div><b>${escape(game.title)}</b><small>${escape(game.date || "")}</small></div>
+          <div><span><b>${escape(game.title)}</b>${stageOf(game)}</span><small>${escape(game.date || "")}</small></div>
           <div class="row tight">${sum && game.teams ? `<span class="chip" translate="no">${escape(game.teams.home)} <b>${sum[0]} : ${sum[1]}</b> ${escape(game.teams.away)}</span>` : ""}<span aria-hidden="true">›</span></div></a>`;
       }
       return `<div class="shared-game">
-        <div><b>${escape(game.title)}</b><small>${escape(game.date || "")}</small></div>
+        <div><span><b>${escape(game.title)}</b>${stageOf(game)}</span><small>${escape(game.date || "")}</small></div>
         <div class="row tight">${game.id ? button(game.id, "경기 전체", sum, game.teams) : ""}${game.quarters.map((quarter) => (quarter.id
           ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)], game.teams)
           : `<button type="button" class="btn ghost small" disabled title="아직 분석하지 않았습니다">${quarter.quarter}Q</button>`)).join("")}</div></div>`;
@@ -601,7 +609,7 @@
       }
       opened = null;
       document.body.classList.add("home");
-      for (const id of ["video", "playVideo"]) document.getElementById(id)?.pause?.();
+      for (const id of ["video", "playVideo", "gameVideo"]) document.getElementById(id)?.pause?.();
       scrollTo(0, 0);
       showGames();
       showEdits();
