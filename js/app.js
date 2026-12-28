@@ -690,7 +690,9 @@ async function updateGame(id) {
   $("#gameScanBar").style.width = `${game.progress}%`;
   const finished = !game.scanning && jobs.length > 0 && jobs.length === game.sections.length && jobs.every((job) => job.status === "completed");
   // a finished game is opened for its box score: that comes first
-  if (finished) $("#gameNote").after($("#gameBox")); else $("#gameCard").append($("#gameBox"));
+  // moved only when it has to: this runs every 2 seconds, and a moved video stops
+  const box = $("#gameBox"), first = $("#gameNote").nextElementSibling === box;
+  if (finished && !first) $("#gameNote").after(box); else if (!finished && $("#gameCard").lastElementChild !== box) $("#gameCard").append(box);
   $("#gameNote").textContent = finished ? "모든 쿼터 분석이 끝났습니다. 쿼터를 열면 영상과 이벤트를 볼 수 있습니다." : game.converting ? "이 영상은 분석기가 읽지 못하는 형식이라 먼저 변환하는 중입니다… (긴 경기는 20분쯤 걸립니다)"
     : game.scanning ? "점수판을 읽어 쿼터와 타임아웃을 찾는 중입니다… (몇 분 걸립니다)"
     : game.error ? `쿼터를 찾지 못했습니다: ${game.error}`
@@ -722,13 +724,13 @@ function renderSections() {
     state.game.late = true;                    // redrawn when the typing is done
     return;
   }
-  // whose points they are is said in the headings; not over the scoreboard's column
-  // while nothing tells which side of the scoreboard is whose
+  // whose points they are is said in the headings; only Home and Away over the scoreboard's
+  // column while nothing tells which side of the scoreboard is whose
   const { teams, board_turned: turned } = state.game;
   const score = (points) => (points ? `${points[0]} : ${points[1]}` : "—");
   const board = (points) => score(points && turned ? [points[1], points[0]] : points);
   const sides = `${teams?.home || "Home"} : ${teams?.away || "Away"}`;
-  $("#boardTeams").textContent = turned == null ? "" : sides;
+  $("#boardTeams").textContent = turned == null ? "Home : Away" : sides;
   $("#pointTeams").textContent = sides;
   $("#sectionRows").innerHTML = state.game.sections.map((section, index) => {
     const locked = section.job ? "disabled" : "";
@@ -737,7 +739,7 @@ function renderSections() {
       <td>${section.quarter}Q</td>
       <td>${field("start", shortTime(section.start), "시작")}</td><td>${field("end", shortTime(section.end), "끝")}</td>
       <td>${field("cuts", cutsText(section.cuts), "뺄 구간 (타임아웃)")}</td>
-      <td>${board(section.score)}</td><td>${score(section.job?.points)}</td>
+      <td class="score">${board(section.score)}</td><td class="score">${score(section.job?.points)}</td>
       <td>${section.job
         ? `<span class="chip ${isActive(section.job.status) ? "good" : section.job.status === "failed" ? "bad" : ""}">${section.job.status}${isActive(section.job.status) ? ` ${Math.round(section.job.progress)}%` : ""}</span>
            <button class="btn ghost small" data-open="${section.job.id}">열기</button>`

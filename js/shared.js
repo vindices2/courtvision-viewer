@@ -18,11 +18,20 @@
   /* ------------------------------------------------- 1. the locked files */
   const fromBase64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (sign) => sign.charCodeAt(0));
 
-  async function unlock(name) {
+  // a link holds the key itself or 16 characters that open the file with the key
+  const secret = (async () => {
+    const said = link().get("key") || "";
+    if (said.length !== 16) return fromBase64(said);
+    const short = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`courtvision-viewer ${said}`));
+    return fromBase64(await unlock("link.bin", short));
+  })();
+  secret.catch(() => {});                        // told to the visitor in start()
+
+  async function unlock(name, opener = null) {
     const answer = await realFetch(`data/${name}`, { cache: "no-cache" });
     if (!answer.ok) throw new Error(`${answer.status}`);
     const bytes = new Uint8Array(await answer.arrayBuffer());
-    const key = await crypto.subtle.importKey("raw", fromBase64(link().get("key") || ""), "AES-GCM", false, ["decrypt"]);
+    const key = await crypto.subtle.importKey("raw", opener || await secret, "AES-GCM", false, ["decrypt"]);
     const plain = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, bytes.slice(12));
     return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
@@ -206,7 +215,7 @@
     if (edits.login) signIn = new SignIn(edits.login);
     signIn?.addEventListener("change", () => { memory = new Map(); showEdits(); showAsking(); });
     if (signIn?.before) signIn.load().catch(() => {});
-    log = new EditLog(fromBase64(link().get("key")), edits, signIn);
+    log = new EditLog(await secret, edits, signIn);
     let soon = null;
     log.addEventListener("change", () => {
       memory = new Map();
