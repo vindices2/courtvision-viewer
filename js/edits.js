@@ -48,7 +48,7 @@
   const TYPES = ["shot_made", "shot_missed", "free_throw_made", "free_throw_missed", "rebound", "assist",
     "pass", "steal", "block", "turnover", "foul", "inbound", "jump_ball"];
   const OUTCOMES = ["3PT_MADE", "3PT_MISSED", "2PT_MADE", "2PT_MISSED", "FT_MADE", "FT_MISSED", "TURNOVER", "FOUL", "POSSESSION"];
-  const ANSWERS = ["shot", "pass", "turnover", "block", "nothing"];
+  const ANSWERS = ["shot", "pass", "turnover", "block", "nothing", "home", "away"];
   const ACTIONS = ["merge_prev", "merge_next", "split", "change", "delete"];
   const ID = /^[\w-]{1,64}$/;
 

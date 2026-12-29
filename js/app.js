@@ -140,29 +140,65 @@ const STATUS_TIP = {
   completed: "분석이 끝나 결과를 볼 수 있습니다", failed: "분석이 끝나지 못했습니다. 다시 분석해 보세요",
 };
 
-async function loadJobs() {
-  const data = await api("/api/jobs");
-  const list = data.jobs || [];
-  $("#jobsCount").textContent = `${list.length}`;
-  const html = list.length ? list.map((row) => `
-    <div class="job-row" data-job="${row.id}">
+/* A game's quarters stay under its row until it is unfolded. A run without a game goes
+   under the one its video was cut from: "NAME.mp4" -> "NAME_2Q.mp4". */
+const stemOf = (job) => (job.filename || "").replace(/\.[^.]+$/, "");
+const openGames = new Set(JSON.parse(localStorage.getItem("openGames") || "[]"));
+
+function jobGroups(list) {
+  const games = new Map(list.filter((job) => job.kind === "game").map((job) => [job.id, { job, quarters: [] }]));
+  const byName = new Map([...games.values()].map((group) => [stemOf(group.job), group]));
+  const groups = [];
+  list.forEach((job) => {
+    if (games.has(job.id)) { groups.push(games.get(job.id)); return; }
+    const home = games.get(job.game_id) || byName.get(stemOf(job).replace(/_\d+Q$/, ""));
+    if (home) home.quarters.push(job); else groups.push({ job, quarters: [] });
+  });
+  // the game's own quarters first, then the runs that were made apart from it
+  groups.forEach(({ quarters }) => quarters.sort((first, second) =>
+    !first.game_id - !second.game_id || (first.quarter ?? 99) - (second.quarter ?? 99)));
+  return groups;
+}
+
+function jobRow(row, canRename, { inside = false, quarters = [] } = {}) {
+  const open = openGames.has(row.id), busy = quarters.some((job) => isActive(job.status));
+  return `
+    <div class="job-row${inside ? " in-game" : ""}" data-job="${row.id}">
       <div class="j-name">
-        <span class="j-title"><span>${escapeHtml(row.title || row.filename)}</span>${data.can_rename
+        <span class="j-title"><span>${escapeHtml(row.title || row.filename)}</span>${canRename
           ? `<button class="icon-btn" data-rename="${row.id}" title="이 작업의 이름을 바꿉니다">이름 변경</button>` : ""}</span>
         <span class="j-sub">${escapeHtml([teamsOf(row), row.filename].filter(Boolean).join(" · "))}</span>
         <span class="j-sub">${row.id} · ${row.source} · ${row.created_at?.slice(0, 16).replace("T", " ")}</span>
+        ${quarters.length ? `<button class="btn ghost small j-fold" data-fold="${row.id}" aria-expanded="${open}"><span class="j-arrow" aria-hidden="true">${open ? "▾" : "▸"}</span><span>${open ? "분석 접기" : `분석 ${quarters.length}개 보기`}</span></button>` : ""}
       </div>
       <span class="chip ${isActive(row.status) ? "good" : row.status === "failed" ? "bad" : ""}" title="${STATUS_TIP[row.status] || ""}">${row.status}${isActive(row.status) ? ` ${Math.round(row.progress || 0)}%` : ""}</span>
       <span class="chip" title="분석한 영상 프레임 수">${row.frame_count ? `${row.frame_count}f` : "—"}</span>
       <span class="chip" title="코트 락 평균: 코트 위치를 얼마나 확신하는지 (60% 초과면 양호)">${row.homography_confidence != null ? pct(row.homography_confidence) : "—"}</span>
-      <button class="btn ghost small danger" data-delete="${row.id}" ${isActive(row.status) ? "disabled" : ""}
-        title="${isActive(row.status) ? "분석을 먼저 중단한 뒤 삭제하세요" : "이 작업을 삭제합니다"}">삭제</button>
-    </div>`).join("") : `<p class="hint">아직 분석한 경기가 없습니다.</p>`;
+      <button class="btn ghost small danger" data-delete="${row.id}" ${isActive(row.status) || busy ? "disabled" : ""}
+        title="${isActive(row.status) || busy ? "분석을 먼저 중단한 뒤 삭제하세요" : "이 작업을 삭제합니다"}">삭제</button>
+    </div>`;
+}
+
+async function loadJobs() {
+  const data = await api("/api/jobs");
+  const list = data.jobs || [];
+  $("#jobsCount").textContent = `${list.length}`;
+  const html = list.length ? jobGroups(list).map(({ job, quarters }) =>
+    jobRow(job, data.can_rename, { quarters }) + (openGames.has(job.id)
+      ? quarters.map((quarter) => jobRow(quarter, data.can_rename, { inside: true })).join("") : "")).join("")
+    : `<p class="hint">아직 분석한 경기가 없습니다.</p>`;
   if (html !== state.jobsHtml && !$("#jobsList .rename")) {      // not under somebody's typing
     state.jobsHtml = html;
     $("#jobsList").innerHTML = html;
     $$(".job-row").forEach((row) => row.addEventListener("click", (event) => {
-      if (!event.target.closest("[data-delete], [data-rename], .rename")) openJob(row.dataset.job);
+      if (!event.target.closest("[data-delete], [data-rename], [data-fold], .rename")) openJob(row.dataset.job);
+    }));
+    $$("#jobsList [data-fold]").forEach((btn) => btn.addEventListener("click", async () => {
+      const id = btn.dataset.fold;
+      if (!openGames.delete(id)) openGames.add(id);
+      localStorage.setItem("openGames", JSON.stringify([...openGames]));
+      await loadJobs();
+      $(`#jobsList [data-fold="${id}"]`)?.focus({ preventScroll: true });
     }));
     $$("#jobsList [data-rename]").forEach((btn) => btn.addEventListener("click", () =>
       renameJob(btn, list.find((job) => job.id === btn.dataset.rename))));
@@ -407,7 +443,7 @@ async function startAnalysis() {
         calibrate_first: $("#calibFirst").checked,
         full_game: $("#fullGame").checked,
       };
-      toast("YouTube 영상 정보를 확인하는 중…");
+      toast("YouTube 영상 정보를 확인하는 중…", "working");
       const res = await api("/api/jobs/youtube", { method: "POST", body: JSON.stringify(body) });
       toast(`내려받기 시작 · ${res.youtube.title}`, "ok");
       openJob(res.job.id, { autoWatch: true });
@@ -490,6 +526,7 @@ async function openJob(jobId, opts = {}) {
     // nothing of the game that was open before, and no button before its state is known
     ["#gameStart", "#gameStop", "#gameGrid", "#gameBox", "#addSection", "#gameScanWrap"].forEach((selector) => $(selector).classList.add("hidden"));
     $("#gameNote").textContent = "불러오는 중…";
+    $("#gameNote").classList.add("working");
     return watch();
   }
   $("#jobTitle").textContent = state.job.title || state.job.filename;
@@ -575,6 +612,7 @@ async function updateProgress(now, job) {
        now.status === "running" && job.status === "queued" ? "이 분석이 끝나면 재분석이 이어집니다" : "",
        active && state.result?.job_id === now.id ? "아래는 이전 분석 결과입니다" : ""])
     .filter(Boolean).join(" · ");
+  ["#jobMessage", "#jobStage"].forEach((selector) => $(selector).classList.toggle("working", active && !stalled));
   $("#jobMessage").title = active && now.stage === "detect"
     ? "트랙: 한 사람을 끊김 없이 따라간 한 구간입니다. 가려지거나 화면을 나가면 새 트랙이 되므로 선수 수보다 훨씬 많습니다. 끝에 선수별로 합칩니다" : "";
   const canStop = [now.status, job.status].some((status) => status === "queued" || status === "running");
@@ -698,6 +736,7 @@ async function updateGame(id) {
     : game.error ? `쿼터를 찾지 못했습니다: ${game.error}`
     : !game.readable ? "점수판을 읽을 수 없습니다. 영상을 보며 쿼터마다 시작과 끝 시간을 직접 적어 주세요."
     : "시간을 확인하고 필요하면 고치세요. 그다음 아래에서 코트를 맞추고 분석을 시작하세요.";
+  $("#gameNote").classList.toggle("working", Boolean(game.converting || game.scanning));
   ["#gameGrid", "#addSection"].forEach((selector) => $(selector).classList.toggle("hidden", game.scanning));
   $("#gameStart").classList.toggle("hidden", game.scanning || jobs.length >= game.sections.length);
   $("#gameStart").textContent = jobs.length ? "남은 쿼터 모두 분석" : "모든 쿼터 분석";
@@ -787,12 +826,28 @@ function addSection() {
   saveSections([...rows, { start, end: Math.min(start + 600, total), cuts: [] }]);
 }
 
+/* Asked before any analysis starts: a wrong court makes every shot wrong. */
+async function courtIsFine() {
+  if (!state.calib.anchors.length) {
+    return confirm("코트를 맞추지 않으면 위치·2점/3점 구분·벤치 제외가 부정확합니다. 그래도 시작할까요?");
+  }
+  toast("코트 크기와 골대를 확인하는 중… (1분 이내)", "working");
+  let court;
+  try { court = await api(`/api/jobs/${state.jobId}/calibrate/check`); }
+  catch (err) { return confirm("코트를 확인하지 못했습니다. 그래도 시작할까요?"); }
+  if (court.sure) {
+    toast(`코트 확인 완료 · 길이 약 ${court.length} m`, "ok");
+    return true;
+  }
+  const ends = court.ends.length > 1 ? "양쪽" : court.ends[0] === "L" ? "왼쪽" : "오른쪽";
+  return confirm(`코트가 확실하지 않습니다. ${ends} 골대 쪽이 보이는 프레임에서 페인트 모서리를 더 찍어 주세요. 그래도 지금 시작할까요?`);
+}
+
 async function startSections(only = null) {
-  if (!state.calib.anchors.length
-      && !confirm("코트를 맞추지 않으면 위치·2점/3점 구분·벤치 제외가 부정확합니다. 그래도 시작할까요?")) return;
+  if (!await courtIsFine()) return;
   const buttons = $$("#gameStart, #sectionRows [data-run]");
   buttons.forEach((button) => { button.disabled = true; });
-  toast("쿼터를 잘라 내는 중…");
+  toast("쿼터를 잘라 내는 중…", "working");
   try {
     await api(`/api/jobs/${state.jobId}/sections/start`, { method: "POST", body: JSON.stringify({ only }) });
     toast("분석을 시작합니다", "ok");
@@ -1272,15 +1327,15 @@ function statRow(row, id) {
 
 /* A moment the analysis left open: counted only once somebody has said what it was. */
 const ANSWER_LABEL = { shot: "슛 실패", pass: "패스", turnover: "턴오버", block: "블록된 슛", nothing: "아무 일 아님" };
-const QUESTION = { shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?" };
+const QUESTION = { board: "득점 장면을 보지 못해 어느 팀의 점수인지 모릅니다. 점수판 왼쪽은 어느 팀인가요?", shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?" };
 function questionRow(question) {
   const means = (option) => option.events.map((event) => `${eventPlayer(event) || "?"} ${EVENT_LABEL[event.type]}`).join(" → ");
   return `<div class="event-row ask" data-t="${question.t}" data-type="check" data-id="${question.id}">
       <span class="t">${fmtMoment(question.t)}</span>
       <div><span class="event-type check">확인 필요</span>${question.team ? ` · ${escapeHtml(teamName(question.team))}` : ""}
         <p>${QUESTION[question.question] || ""}</p>
-        <div class="ask-row"><select data-asked aria-label="선수 고르기"><option value="">— 미지정 —</option>${teamOptions(question.team, question.track_id)}</select>
-        ${(question.options || []).map((option) => `<button class="btn ghost small" data-answer="${option.answer}" title="${escapeHtml(means(option))}">${ANSWER_LABEL[option.answer] || option.answer}</button>`).join("")}</div></div>
+        <div class="ask-row">${question.team ? `<select data-asked aria-label="선수 고르기"><option value="">— 미지정 —</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
+        ${(question.options || []).map((option) => `<button class="btn ghost small" data-answer="${option.answer}" title="${escapeHtml(means(option))}">${ANSWER_LABEL[option.answer] || escapeHtml(teamName(option.answer))}</button>`).join("")}</div></div>
     </div>`;
 }
 
@@ -1289,7 +1344,7 @@ function bindQuestions() {
     box.addEventListener("click", (ev) => ev.stopPropagation());          // choosing is not "play the video"
     const buttons = [...box.querySelectorAll("[data-answer]")];
     buttons.forEach((button) => button.addEventListener("click", async () => {
-      const who = box.querySelector("[data-asked]").value;
+      const who = box.querySelector("[data-asked]")?.value;
       buttons.forEach((other) => { other.disabled = true; });
       try {
         await api(`/api/jobs/${state.jobId}/events/${box.closest(".event-row").dataset.id}/answer`,
@@ -1602,7 +1657,7 @@ function setupCalibrationRange() {
 }
 
 function resetCalibration() {
-  Object.assign(state.calib, { time: 0, points: [], pick: null, preview: null, frames: null, frameTime: undefined });
+  Object.assign(state.calib, { time: 0, points: [], pick: null, preview: null, frames: null, frameTime: undefined, shown: null, court: null, courtAsked: null });
   $("#calibImage").removeAttribute("src");
   $("#calibTime").value = 0;
   $("#calibFrames").innerHTML = "";
@@ -1635,7 +1690,7 @@ async function suggestFrames() {
   const id = state.jobId, calib = state.calib;
   if (!id || calib.frames) return;
   calib.frames = [];
-  $("#calibFrames").innerHTML = `<p class="hint">맞추기 좋은 프레임을 찾는 중… (1분 이내)</p>`;
+  $("#calibFrames").innerHTML = `<p class="hint working">맞추기 좋은 프레임을 찾는 중… (1분 이내)</p>`;
   let found = null;
   try { found = await api(`/api/jobs/${id}/calibrate/suggest`); } catch (_) { /* pick by hand */ }
   if (id !== state.jobId) return;
@@ -1666,7 +1721,7 @@ async function openSuggested(timeS) {
 }
 
 function nextSuggested() {
-  if (state.calib.points.length) return;           // never drop clicks in progress
+  if (state.calib.points.length || state.calib.shown) return;   // never drop clicks in progress
   const next = (state.calib.frames || []).find((frame) => !anchoredAt(frame.time_s));
   if (next) openSuggested(next.time_s);
 }
@@ -1683,6 +1738,7 @@ async function grabCalibrationFrame() {
     });
   } catch (err) { return toast(err.message, "error"); }
   state.calib.frameTime = state.calib.time;      // the slider may move afterwards
+  if (state.calib.shown) { state.calib.shown = null; renderCalibrationAnchors(); }
   state.calib.points = [];
   $$("[data-frame]").forEach((button) => button.classList.toggle("current", Number(button.dataset.frame) === state.calib.frameTime));
   calibChanged();
@@ -1765,6 +1821,8 @@ async function calibChanged() {
 
 function drawCalibration() {
   const calib = state.calib;
+  if (calib.shown) return drawCourtView();
+  $("#courtMoments").classList.add("hidden");
   const pc = (share) => (share * 100).toFixed(2);
   let html = "";
   (calib.preview?.lines || []).forEach((ln) => {
@@ -1832,23 +1890,105 @@ function renderCalibrationAnchors() {
     : anchors.length ? `앵커 ${anchors.length}개로 분석 시작` : "캘리브레이션 없이 분석 시작";
   renderSuggested();
   $("#calibAnchors").innerHTML = anchors.length ? anchors.map((anchor) => `
-    <li><span>${fmtTime(anchor.time_s || 0)} · frame ${anchor.frame_idx} <span class="muted">${anchor.note || ""}</span></span>
+    <li><button type="button" class="anchor-open${state.calib.shown?.frame_idx === anchor.frame_idx ? " current" : ""}" data-show-anchor="${anchor.frame_idx}" title="저장된 점과 추정한 코트를 봅니다">${fmtTime(anchor.time_s || 0)} · frame ${anchor.frame_idx} <span class="muted">${anchor.note || ""}</span></button>
       <button class="icon-btn" data-anchor="${anchor.frame_idx}">삭제</button></li>`).join("")
     : `<li class="muted">아직 앵커가 없습니다</li>`;
   $$("[data-anchor]").forEach((btn) => btn.addEventListener("click", async () => {
     await api(`/api/jobs/${state.jobId}/calibration/${btn.dataset.anchor}`, { method: "DELETE" });
     const data = await api(`/api/jobs/${state.jobId}`);
     state.calib.anchors = data.calibration || [];
+    if (state.calib.shown) closeCourtView();
     renderCalibrationAnchors();
   }));
+  $$("[data-show-anchor]").forEach((btn) => btn.addEventListener("click", () => showCourt({ frame_idx: Number(btn.dataset.showAnchor) })));
+}
+
+/* A saved anchor, or a moment of the video, with the court as the app sees it:
+ * orange = the saved point, green = the estimated court, pink = the hoops. */
+async function showCourt(what) {
+  const calib = state.calib, id = state.jobId, img = $("#calibImage");
+  if (calib.points.length && !calib.shown && !confirm("아직 저장하지 않은 점이 지워집니다. 계속할까요?")) return;
+  Object.assign(calib, { shown: what, points: [], pick: null, preview: null, frameTime: undefined });
+  calib.seq = (calib.seq || 0) + 1;                 // a late answer about the old points is dropped
+  try {
+    if (!state.court?.landmarks) state.court = await api("/api/court/geometry");
+    await new Promise((res, rej) => {
+      img.onload = res;
+      img.onerror = () => rej(new Error("프레임을 가져올 수 없습니다 (영상 파일 확인)"));
+      img.src = what.frame_idx === undefined ? `/api/jobs/${id}/frame?t=${what.time_s}&width=1920`
+        : `/api/jobs/${id}/calibration/${what.frame_idx}/still`;
+    });
+  } catch (err) { return toast(err.message, "error"); }
+  if (id !== state.jobId || calib.shown !== what) return;
+  renderCalibrationAnchors();
+  drawCalibration();
+  const made = JSON.stringify(calib.anchors);
+  if (calib.court?.made === made || calib.courtAsked === made) return;
+  calib.courtAsked = made;
+  calib.court = null;
+  drawCalibration();
+  let court;
+  try { court = await api(`/api/jobs/${id}/calibrate/view`); }
+  catch (err) { court = { failed: true, anchors: [], moments: [] }; }
+  if (id !== state.jobId || calib.courtAsked !== made) return;
+  calib.courtAsked = null;
+  calib.court = { ...court, made };
+  if (calib.shown) drawCalibration();
+}
+
+function closeCourtView() {
+  Object.assign(state.calib, { shown: null, court: null, courtAsked: null });
+  $("#calibImage").removeAttribute("src");
+  renderCalibrationAnchors();
+  drawCalibration();
+}
+
+function drawCourtView() {
+  const { shown, court, anchors, courtAsked } = state.calib;
+  const img = $("#calibImage"), pc = (share) => (share * 100).toFixed(2);
+  const saved = shown.frame_idx === undefined ? null : anchors.find((anchor) => anchor.frame_idx === shown.frame_idx);
+  const found = !court ? null : saved ? court.anchors.find((anchor) => anchor.frame_idx === shown.frame_idx)
+    : court.moments.find((moment) => moment.time_s === shown.time_s);
+  const path = (ln, kind) => `<polyline points="${ln.map(([across, down]) => `${pc(across)},${pc(down)}`).join(" ")}" class="${kind}"/>`;
+  const far = [];
+  let html = (found?.lines || []).map((ln) => path(ln, "calib-line")).join("") + (found?.hoops || []).map((ln) => path(ln, "calib-hoop")).join("");
+  (saved?.image_points || []).forEach(([across, down], index) => {
+    const spot = [across / img.naturalWidth, down / img.naturalHeight], point = found?.points?.[index];
+    const off = point?.used && point.off_px > 30;
+    if (off) far.push(markOf(point.landmark)?.label || point.landmark);
+    if (point) html += path([spot, point.expected], "calib-miss");
+    html += `<path d="M ${pc(spot[0])} ${pc(spot[1])} h 0" class="calib-dot${off ? " off" : ""}"/>`;
+  });
+  $("#calibOverlay").innerHTML = html;
+
+  const says = [];
+  if (courtAsked) says.push(`<span class="working">저장된 점과 영상으로 코트를 맞추는 중… (1분쯤)</span>`);
+  else if (!court) says.push("");
+  else if (court.failed) says.push("코트를 확인하지 못했습니다");
+  else if (court.length === null) says.push("저장된 점만으로는 코트를 맞추지 못했습니다");
+  else {
+    says.push(`<strong>${court.sure ? "코트를 찾았습니다" : "코트가 아직 확실하지 않습니다"}</strong>`,
+      `길이 약 ${court.length} m`, `점 오차 보통 ${Math.round(court.clicks_px)}px`);
+    if (!found?.lines) says.push("이 화면은 영상과 연결되지 않았습니다");
+  }
+  if (court && !court.sure && !court.failed) {
+    says.push(court.ends.length > 1 ? "양쪽 골대 쪽을 더 찍어 주세요" : court.ends[0] === "L" ? "왼쪽 골대 쪽을 더 찍어 주세요" : "오른쪽 골대 쪽을 더 찍어 주세요");
+  }
+  const joined = (texts) => texts.filter(Boolean).map((text) => `<span>${text}</span>`).join(" · ");
+  $("#calibStatus").innerHTML = joined(says) + (far.length ? ` · <span>이 점을 확인하세요:</span> ${joined(far)}` : "");
+  const strip = $("#courtMoments");
+  strip.classList.remove("hidden");
+  strip.innerHTML = `<p class="hint"><span>주황 점: 저장한 점</span> · <span>초록 선: 추정한 코트</span> · <span>분홍 원: 추정한 골대</span></p>`
+    + (court?.moments?.length ? `<p class="hint">영상의 다른 순간에서도 확인하세요</p><div class="moment-row">${court.moments.map((moment) =>
+      `<button type="button" class="btn ghost small${shown.time_s === moment.time_s ? " current" : ""}" data-moment="${moment.time_s}">${fmtTime(moment.time_s)}</button>`).join("")}</div>` : "");
+  $$("[data-moment]").forEach((button) => button.addEventListener("click", () => showCourt({ time_s: Number(button.dataset.moment) })));
 }
 
 async function reanalyze() {
   if (!state.jobId) return;
   const first = state.calibrating;
-  if (first && !state.calib.anchors.length
-      && !confirm("코트를 맞추지 않으면 위치·2점/3점 구분·벤치 제외가 부정확합니다. 그래도 시작할까요?")) return;
   if (!first && !confirm("앵커를 적용해 같은 영상을 다시 분석할까요? (원본 FPS 설정 유지)")) return;
+  if (!await courtIsFine()) return;
   try {
     await api(`/api/jobs/${state.jobId}/reanalyze`, { method: "POST", body: JSON.stringify({}) });
     toast(first ? "분석을 시작합니다" : "재분석을 대기열에 넣었습니다", "ok");
