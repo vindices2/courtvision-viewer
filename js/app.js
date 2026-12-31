@@ -47,6 +47,14 @@ const JERSEYS = {
   green: [["초록색", "Green"], "#2f9e58", "#4cc279", ""], sky: [["하늘색", "Light blue"], "#62bdec", "", "#2482b5"], blue: [["파란색", "Blue"], "#3767dc", "#7d9ffb", ""],
   navy: [["남색", "Navy"], "#26376f", "#8c9fe0", ""], purple: [["보라색", "Purple"], "#7e4bbf", "#b48ce8", ""], pink: [["분홍색", "Pink"], "#f08db8", "", "#c2467f"],
 };
+/* The small circles beside the names and the marks on the video bar, [fill, edge]: a shirt that melts
+ * into the page would leave a hollow ring, which looks smaller than a filled circle. So black and white
+ * become a gray that stands out, and gray a blue-gray that is not taken for either. The edge of black
+ * and white is that blue-gray too; a coloured shirt keeps an edge of its own colour. */
+const MARKS = {
+  dark: { white: ["#f4f4f4", "#8fa9c4"], black: ["#6a6a6a", "#8fa9c4"], navy: ["#43569b", "#8c9fe0"], gray: ["#8fa9c4", "#8fa9c4"] },
+  light: { white: ["#d9d9d9", "#7393b3"], gray: ["#7393b3", "#7393b3"] },
+};
 const PLAIN = { home: "#ffdc56", away: "#7896ff" };
 const TEAM_COLOR = { ...PLAIN };                           // for lines and text
 const TEAM_FILL = { ...PLAIN }, TEAM_INK = { home: "#10161e", away: "#10161e" };
@@ -60,10 +68,8 @@ function paintTeams(colors = jerseys) {
     TEAM_FILL[side] = fill || PLAIN[side];
     TEAM_COLOR[side] = onDark || TEAM_FILL[side];                      // the court is charcoal in both looks
     TEAM_INK[side] = DARK.includes(jerseys[side]) ? "#ffffff" : "#10161e";
-    // a circle that melts into the page is seen by its ring only and looks smaller: a clearer ring, and 1 px more
-    const melts = (light ? ["white"] : ["black", "navy"]).includes(jerseys[side]);
-    const ring = { white: "#555555", black: "#d8d8d8" }[jerseys[side]];
-    for (const [name, value] of [["", fill], ["-line", fill && ((melts && ring) || (light ? onLight : onDark) || fill)], ["-dot", melts && "12px"], ["-ring", melts && "1.5px"], ["-court", fill && TEAM_COLOR[side]], ["-ink", fill && TEAM_INK[side]]]) {
+    const [mark, edge] = MARKS[light ? "light" : "dark"][jerseys[side]] || [fill, (light ? onLight : onDark) || fill];
+    for (const [name, value] of [["", fill], ["-mark", mark], ["-line", edge], ["-court", fill && TEAM_COLOR[side]], ["-ink", fill && TEAM_INK[side]]]) {
       if (value) root.setProperty(`--${side}${name}`, value); else root.removeProperty(`--${side}${name}`);
     }
   }
