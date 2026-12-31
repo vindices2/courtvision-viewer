@@ -607,8 +607,9 @@ a.btn { text-decoration: none; }
 .head-score { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .head-score b { font-weight: 700; white-space: nowrap; }
 .head-score small { font-size: 14px; font-weight: 400; }
-.team-dot { width: 9px; height: 9px; margin-right: 6px; flex: none; }
-.team-dot.home { background: var(--home); box-shadow: 0 0 0 1px var(--home-line, transparent); } .team-dot.away { background: var(--away); box-shadow: 0 0 0 1px var(--away-line, transparent); }
+/* the ring is drawn inside the circle: a cell would cut one that stands outside it */
+.team-dot { --size: 11px; width: var(--size); height: var(--size); margin-right: calc(16px - var(--size)); flex: none; }
+.team-dot.home { --size: var(--home-dot, 11px); background: var(--home); box-shadow: inset 0 0 0 var(--home-ring, 1px) var(--home-line, transparent); } .team-dot.away { --size: var(--away-dot, 11px); background: var(--away); box-shadow: inset 0 0 0 var(--away-ring, 1px) var(--away-line, transparent); }
 .quarter-nav { display: flex; gap: 4px; }
 .quarter-nav:empty { display: none; }
 .quarter-nav .btn { min-width: 84px; border-color: transparent !important; background: none; color: var(--muted); font-variant-numeric: tabular-nums; }

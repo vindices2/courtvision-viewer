@@ -60,7 +60,10 @@ function paintTeams(colors = jerseys) {
     TEAM_FILL[side] = fill || PLAIN[side];
     TEAM_COLOR[side] = onDark || TEAM_FILL[side];                      // the court is charcoal in both looks
     TEAM_INK[side] = DARK.includes(jerseys[side]) ? "#ffffff" : "#10161e";
-    for (const [name, value] of [["", fill], ["-line", fill && ((light ? onLight : onDark) || fill)], ["-court", fill && TEAM_COLOR[side]], ["-ink", fill && TEAM_INK[side]]]) {
+    // a circle that melts into the page is seen by its ring only and looks smaller: a clearer ring, and 1 px more
+    const melts = (light ? ["white"] : ["black", "navy"]).includes(jerseys[side]);
+    const ring = { white: "#555555", black: "#d8d8d8" }[jerseys[side]];
+    for (const [name, value] of [["", fill], ["-line", fill && ((melts && ring) || (light ? onLight : onDark) || fill)], ["-dot", melts && "12px"], ["-ring", melts && "1.5px"], ["-court", fill && TEAM_COLOR[side]], ["-ink", fill && TEAM_INK[side]]]) {
       if (value) root.setProperty(`--${side}${name}`, value); else root.removeProperty(`--${side}${name}`);
     }
   }
