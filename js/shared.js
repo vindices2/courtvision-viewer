@@ -485,9 +485,13 @@
     const team = teams.includes(link().get("team")) ? link().get("team") : "";
     const filter = document.getElementById("gameFilter");
     filter.classList.toggle("hidden", !home || !teams.length);
+    // the same choices as menus: on a phone the buttons would take several rows (shared.css)
+    const menu = (kind, label, every, names, chosen) => `<select data-kind="${kind}" aria-label="${label}"><option value="">${every}</option>${
+      names.map((name) => `<option value="${escape(name)}" translate="no"${name === chosen ? " selected" : ""}>${escape(name)}</option>`).join("")}</select>`;
     const choice = (one) => `<button type="button" class="seg${one === year ? " active" : ""}" data-year="${one}" aria-pressed="${one === year}">${one || "모든 연도"}</button>`;
     filter.innerHTML = (years.length > 1 ? `<div role="group" aria-label="연도">${["", ...years].map(choice).join("")}</div>` : "")
-      + `<div role="group" aria-label="팀">${["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("")}</div>`;
+      + `<div role="group" aria-label="팀">${["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("")}</div>`
+      + `<div class="f-menus">${menu("team", "팀", "모든 팀", teams, team)}${years.length > 1 ? menu("year", "연도", "모든 연도", years, year) : ""}</div>`;
     const games = !home ? [gameOf(all, opened)] : ofYear.filter((game) => !team || teamsOf(game).includes(team));
     const button = (id, label, points) => `<button type="button" class="btn" data-go="${id}"${id === opened ? ' aria-current="page"' : ""}><span>${label}</span>${
       points ? `<span class="q-score" translate="no">${points[0]} : ${points[1]}</span>` : ""}</button>`;
@@ -628,14 +632,21 @@
       if (id) document.dispatchEvent(new CustomEvent("open-job", { detail: id }));
     });
     // kept in the address, so it is still chosen after coming back from a game
-    document.getElementById("gameFilter").addEventListener("click", (event) => {
-      const chosen = event.target.closest("[data-team], [data-year]")?.dataset, now = link();
-      if (!chosen) return;
-      const kind = "year" in chosen ? "year" : "team";
-      if (chosen[kind]) now.set(kind, chosen[kind]); else now.delete(kind);
+    const choose = (kind, value) => {
+      const now = link();
+      if (value) now.set(kind, value); else now.delete(kind);
       history.replaceState(null, "", `#${now}`);
       document.getElementById("brand").href = linkTo(null);
       showGames();
+    };
+    const filter = document.getElementById("gameFilter");
+    filter.addEventListener("click", ({ target }) => {
+      const chosen = target.closest("[data-team], [data-year]")?.dataset;
+      if (chosen) choose("year" in chosen ? "year" : "team", chosen.year ?? chosen.team);
+    });
+    filter.addEventListener("change", ({ target }) => {
+      const { kind } = target.dataset;
+      choose(kind, target.value);
     });
     const askWords = () => { document.getElementById("askOpen").innerHTML = window.courtLanguage?.() === "en" ? "Request<span>video</span>" : "영상 요청"; };
     askWords();
