@@ -1064,13 +1064,15 @@ const pointsNow = () => ["home", "away"].map((side) => state.box?.teams?.find((t
 // Whether this quarter has the game's home team as "away": by the names, else by the points; null when neither can tell
 function quarterTurned() {
   const view = state.quarters, own = state.result?.team_names || {};
-  if (!view) return false;
+  if (!view) return Boolean(state.job?.turned);         // the shared page says so itself
   if (own.home && own.home === view.teams?.away) return true;
   if (own.home && own.home === view.teams?.home) return false;
   const [home, away] = pointsNow(), saved = view.sections.find((section) => section.job?.id === state.jobId)?.job.points;
   if (!saved || home === away) return null;
   return saved[0] === away && saved[1] === home ? true : saved[0] === home && saved[1] === away ? false : null;
 }
+// The teams stand in the game's order in every quarter
+const teamOrder = () => (quarterTurned() ? ["away", "home"] : ["home", "away"]);
 // Points of the quarters before this one, as [home, away] of this quarter; null if one is missing
 function pointsBefore() {
   const at = state.quarters?.sections.findIndex((section) => section.job?.id === state.jobId) ?? -1;
@@ -1085,10 +1087,10 @@ function renderHead() {
   const sections = view?.sections || [], known = sections.filter((section) => section.job?.points);
   const pointsOf = (section) => (section.job?.id === state.jobId && turned !== null ? (turned ? [...own].reverse() : own) : section.job?.points);
   const sum = known.map(pointsOf).reduce((all, points) => [all[0] + points[0], all[1] + points[1]], [0, 0]);
-  const names = view?.teams?.home ? view.teams : { home: teamName("home"), away: teamName("away") };
+  const names = view?.teams?.home ? view.teams : { home: teamName(turned ? "away" : "home"), away: teamName(turned ? "home" : "away") };
   // the shared page has the whole game's score in the row above
   const quarterOnly = !view || document.body.classList.contains("shared");
-  const [home, away] = !quarterOnly ? sum : view && turned ? [...own].reverse() : own;
+  const [home, away] = !quarterOnly ? sum : turned ? [...own].reverse() : own;
   const dot = (side) => `<i class="team-dot ${side}"></i>`;
   $("#headScore").innerHTML = `<span>${dot(turned ? "away" : "home")}<span translate="no">${escapeHtml(names.home)}</span></span> <b>${home} : ${away}</b> <span>${dot(turned ? "home" : "away")}<span translate="no">${escapeHtml(names.away || "Away")}</span></span>`
     + (view && known.length < sections.length ? `<small class="muted">${sections.filter((section) => !section.job?.points).map((section) => `${section.quarter}Q`).join(", ")} 미분석</small>` : "");
@@ -1168,7 +1170,7 @@ const statText = (row, key) => {
 };
 /* One block per team: its name and the column names, the players, the total. The names stay at the left edge. */
 function teamBlocks(box, { name, player, total, sorted = "" }) {
-  return ["home", "away"].map((side) => {
+  return teamOrder().map((side) => {
     const sum = (box.teams || []).find((team) => team.team === side);
     return `<tr class="team-head"><th class="name" data-key="name"><i class="team-dot ${side}"></i><span>${escapeHtml(name(side))}</span></th>${
       STAT_COLUMNS.map(([key, label]) => `<th data-key="${key}"${statHelp(key)} class="${sorted === key ? "sorted" : ""}">${label}</th>`).join("")}</tr>`
@@ -1199,6 +1201,7 @@ function renderStats() {
   });
   bindWho();
   renderHead();
+  $("#teamFilter").append(...teamOrder().map((side) => $(`#teamFilter [data-team=${side}]`)));
   renderNotes();
   $("#statTitle").textContent = state.job?.quarter ? `${state.job.quarter}쿼터 박스스코어` : "박스스코어";
   $$("#statTable th").forEach((th) => th.addEventListener("click", () => {
@@ -1267,7 +1270,7 @@ function openNames() {
   // a number seen for a moment can be a wrong reading: the user says whether it was a player
   const maybe = (track) => `<div class="name-maybe"><label><input type="checkbox" data-list="${track.track_id}" /> <span translate="no">#${track.jersey_number}</span></label>
       <span class="hint"><span translate="no">${fmtTime(track.seconds || 0)}</span> <span>동안 보임</span></span>${track.seen?.length ? `<button class="btn ghost small" type="button" data-seen="${track.seen.reduce((best, span) => (span[1] - span[0] > best[1] - best[0] ? span : best))[0]}">장면 보기</button>` : ""}</div>`;
-  $("#namesRows").innerHTML = ["home", "away"].map((side) => {
+  $("#namesRows").innerHTML = teamOrder().map((side) => {
     const inBox = listed(side), others = own ? state.tracks.filter((track) => track.team === side && track.jersey_number != null && !inBox.includes(track)) : [];
     return `<div data-side="${side}"><h3><i class="team-dot ${side}"></i><span translate="no">${escapeHtml(teamName(side))}</span></h3>${[...inBox].sort(byNumber).map(box).join("")}${
       own ? `<div class="names-new"></div><button class="btn ghost small" type="button" data-add-player="${side}">선수 추가</button>` : ""}${
@@ -1599,7 +1602,7 @@ function runningScore() {
   for (const event of [...state.events].sort((first, second) => first.t - second.t)) {
     if (!wentIn(event) || !now.hasOwnProperty(event.team)) continue;
     now[event.team] += { ft: 1, "3pt": 3 }[shotKind(event)] || 2;
-    after.set(event.id, [now.home, now.away]);
+    after.set(event.id, teamOrder().map((side) => now[side]));
   }
   return after;
 }
