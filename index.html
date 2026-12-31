@@ -18,17 +18,17 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
 
-  <script src="js/theme.js?v=20261231z2"></script>
-  <link rel="stylesheet" href="css/styles.css?v=20261231z2" />
-  <script src="js/i18n.js?v=20261231z2"></script>
-  <script src="js/notes.js?v=20261231z2"></script>
-  <script src="js/fiba_rules.js?v=20261231z2"></script>
-  <link rel="stylesheet" href="css/shared.css?v=20261231z2" />
-  <script src="js/edits.js?v=20261231z2"></script>
-  <script src="js/edit_log.js?v=20261231z2"></script>
-  <script src="js/sign_in.js?v=20261231z2"></script>
-  <script src="js/requests.js?v=20261231z2"></script>
-  <script src="js/shared.js?v=20261231z2"></script>
+  <script src="js/theme.js?v=20261231z3"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261231z3" />
+  <script src="js/i18n.js?v=20261231z3"></script>
+  <script src="js/notes.js?v=20261231z3"></script>
+  <script src="js/fiba_rules.js?v=20261231z3"></script>
+  <link rel="stylesheet" href="css/shared.css?v=20261231z3" />
+  <script src="js/edits.js?v=20261231z3"></script>
+  <script src="js/edit_log.js?v=20261231z3"></script>
+  <script src="js/sign_in.js?v=20261231z3"></script>
+  <script src="js/requests.js?v=20261231z3"></script>
+  <script src="js/shared.js?v=20261231z3"></script>
 </head>
 <body class="shared">
   <header class="topbar">
@@ -49,11 +49,12 @@
       <button class="btn ghost" id="langBtn" type="button">English</button>
       <button class="btn" id="rulesBtn" type="button">FIBA 규칙</button>
       <button class="btn primary hidden" id="askOpen" type="button" translate="no">영상 요청</button>
+      <a class="btn primary" id="allGames" href="./">모든 경기</a>
     </div>
   </header>
 
   <main>
-    <section class="card" id="sharedGames"><div class="hidden" id="gameFilter" role="group" aria-label="팀"></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details></section><section class="card hidden" id="sharedAsk"><div class="card-head"><h2>영상 요청</h2><span class="chip" id="sharedAskCount">0</span></div><div id="sharedAskRows"></div></section>
+    <section class="card" id="sharedGames"><div class="hidden" id="gameFilter"></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details></section><section class="card hidden" id="sharedAsk"><div class="card-head"><h2>영상 요청</h2><span class="chip" id="sharedAskCount">0</span></div><div id="sharedAskRows"></div></section>
     <p class="hint opening hidden" id="opening" role="status">불러오는 중…</p>
     <!-- 지금 열린 쿼터 -->
     <div class="card quarter-card hidden" id="quarterTabs">
@@ -499,8 +500,8 @@
   </dialog>
 
   <div class="toast-wrap" id="toastWrap"></div>
-  <script src="js/app.js?v=20261231z2" type="module"></script>
-  <script src="js/time_wheel.js?v=20261231z2" type="module"></script>
-  <script src="js/court_view.js?v=20261231z2" type="module"></script>
+  <script src="js/app.js?v=20261231z3" type="module"></script>
+  <script src="js/time_wheel.js?v=20261231z3" type="module"></script>
+  <script src="js/court_view.js?v=20261231z3" type="module"></script>
 </body>
 </html>

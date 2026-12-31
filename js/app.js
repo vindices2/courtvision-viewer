@@ -756,6 +756,22 @@ async function updateGame(id) {
 
 const scoreOf = (names, home, away) => `<span class="score-line"><span translate="no">${escapeHtml(names?.home || "Home")}</span> <b>${home} : ${away}</b> <span translate="no">${escapeHtml(names?.away || "Away")}</span></span>`;
 
+// On a phone the scores and the button come before the times, which are seldom needed
+const PHONE = window.matchMedia("(max-width: 768px)");
+const SECTION_COLUMNS = { wide: [0, 1, 2, 3, 4, 5, 6], phone: [0, 4, 5, 6, 1, 2, 3] };
+function arrangeSections() {
+  const order = SECTION_COLUMNS[PHONE.matches ? "phone" : "wide"];
+  $$(".section-table tr").forEach((row) => {
+    const cells = [...row.cells];
+    cells.forEach((cell, index) => { cell.dataset.column ??= index; });
+    const column = (number) => cells.find((cell) => Number(cell.dataset.column) === number);
+    row.append(...order.map(column).filter(Boolean));
+    const open = row.querySelector("[data-open]");
+    if (open) PHONE.matches ? open.parentElement.prepend(open, " ") : open.parentElement.append(" ", open);
+  });
+}
+PHONE.addEventListener("change", arrangeSections);
+
 function renderSections() {
   if ($("#sectionRows").contains(document.activeElement) && document.activeElement.matches("input")) {
     state.game.sections = state.game.sections.slice();
@@ -784,6 +800,7 @@ function renderSections() {
         : `<button class="btn ghost small" data-run="${section.quarter}" title="이 쿼터만 분석합니다">분석</button>
            <button class="icon-btn" data-drop="${index}">삭제</button>`}</td></tr>`;
   }).join("");
+  arrangeSections();
   $$("#sectionRows input").forEach((input) => {
     input.addEventListener("focus", () => showSectionStill(input.value));
     input.addEventListener("change", () => { showSectionStill(input.value); saveSections(); });

@@ -935,3 +935,12 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
   .g-cup, .g-cup:has(span + span:empty) { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) !important; margin-right: 56px; gap: 0; }
   .g-day { align-self: start; } .g-rows .btn.plain { align-self: start; }
 }
+/* the quarters of a game on a phone: scores and the button first (arrangeSections in app.js), all in view */
+@media (max-width: 768px) {
+  .section-table :is(th, td) { padding-inline: 6px; }
+  .section-table th.score { min-width: 70px; padding-block: 8px; line-height: 1.35; }
+  .section-table th.score small { white-space: nowrap; }
+  .section-table td .chip { padding-inline: 7px; }
+}
+/* the year below the day (home.js listDay) */
+.g-day small { display: block; padding-left: 17px; font-size: 12px; } .g-inside .g-day small { padding-left: 0; }

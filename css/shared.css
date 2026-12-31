@@ -35,9 +35,9 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 #sharedAskRows { max-height: 360px; overflow-y: auto; }
 /* first page: games by tournament, with the picture of the video */
 .home :is(#sharedGames, #sharedAsk) { border: 0; padding: 0; background: none; }
-#gameFilter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; } #gameFilter.hidden { display: none; }
+#gameFilter { display: grid; gap: 6px; margin-bottom: 20px; } #gameFilter > div { display: flex; flex-wrap: wrap; gap: 4px; } #gameFilter.hidden { display: none; }
 #gameFilter .seg { min-height: 34px; } #gameFilter .active { background: var(--panel-2); font-weight: 600; } [data-theme="light"] #gameFilter .active { background: var(--well); }
-.shelf + .shelf { margin-top: 28px; } .shelf h2 { margin: 0 0 10px; font-size: 17px; }
+.shelf + .shelf { margin-top: 28px; } .shelf h2 { margin: 0 0 10px; font-size: 17px; } .shelf h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .shelf h2 span { color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .shelf > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
 .shelf .shared-game { display: grid; gap: 2px; align-content: start; color: inherit; text-decoration: none; }
 .shelf img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 6px; border-radius: 8px; object-fit: cover; background: var(--well); }
@@ -48,7 +48,8 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 /* one game: its name and its quarters in one row */
 .shared:not(.home) #sharedGames { padding: 10px 16px; }
 .shared:not(.home) #sharedList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.shared-back { margin-left: -10px; }
+/* on a game's page the way back takes the place of the request, as in the app */
+.shared.home #allGames, .locked #allGames, .shared:not(.home) #askOpen { display: none; }
 #sharedList > .shared-game { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; min-width: 0; }
 .s-name { display: grid; gap: 1px; font-size: 15px; }
 #sharedEdits { margin-top: 6px; font-size: 14px; }

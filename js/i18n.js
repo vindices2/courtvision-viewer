@@ -459,7 +459,7 @@
     "영상을 읽을 수 있는 형식으로 바꾸는 중": "Converting the video to a readable format",
     "영상 파일을 읽을 수 없습니다": "The video file can't be read",
     "영상을 읽을 수 있는 형식으로 바꾸지 못했습니다": "The video couldn't be converted to a readable format",
-    "전체 이벤트": "All events", "전체": "All",
+    "모든 연도": "All years", "연도": "Year", "전체 이벤트": "All events", "전체": "All",
     "여유": "free", "팀별로 보기": "Show one team", "팀 표시 방법": "Show teams by", "팀 색": "Team color",
     "고른 조건에 맞는 플레이가 없습니다.": "No events match this filter.",
     "성공 슛": "Made shots", "실패 슛": "Missed shots",

@@ -452,26 +452,49 @@
   };
 
   const STAGES = { group: "조별 예선", regular: "정규 시즌", quarter: "8강", semi: "준결승", third: "3·4위전", final: "결승" };
+  const ORDER = [undefined, ...Object.keys(STAGES)];     // the final first, like the newest day
   const cupOf = (game) => String(game.title || "").split(" · ")[0];
-  const dayOf = ({ date }) => {
-    const [, month, day] = String(date || "").match(/^\d{4}-(\d\d)-(\d\d)$/) || [];
-    if (!month) return "";
-    return window.courtLanguage?.() === "en" ? new Date(2000, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `${month}.${day}`;
+  const yearOf = ({ date }) => String(date || "").match(/^(\d{4})-\d\d-\d\d$/)?.[1] || "";
+  // the heading of a tournament has its date; the day stands with a game only when there were several
+  const dayOf = (game, whole) => {
+    if (!yearOf(game)) return "";
+    const [year, month, day] = game.date.split("-");
+    return window.courtLanguage?.() === "en"
+      ? new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(whole && { year: "numeric" }) })
+      : `${whole ? `${year}.` : ""}${month}.${day}`;
   };
-  const about = (game) => [STAGES[game.stage] && `<span>${STAGES[game.stage]}</span>`, dayOf(game) && `<span translate="no">${dayOf(game)}</span>`].filter(Boolean).join(" ");
-  const pair = (game) => (game.teams ? `${escape(game.teams.home)} : ${escape(game.teams.away)}` : escape(cupOf(game)));
+  const about = (game, date) => [STAGES[game.stage] && `<span>${STAGES[game.stage]}</span>`, date && `<span translate="no">${date}</span>`].filter(Boolean).join(" ");
+  // "2026.12.20", or "2026.08.02 ~ 11.15" for games on several days of one year
+  const datesOf = (games) => {
+    const held = games.filter(yearOf).sort((one, two) => one.date.localeCompare(two.date)), first = held[0], last = held.at(-1);
+    if (!first || first.date === last.date) return first ? dayOf(first, true) : "";
+    const english = window.courtLanguage?.() === "en";
+    return `${dayOf(first, !english)} ~ ${dayOf(last, english)}`;
+  };
+  const pair = (game) => (game.teams ? `${escape(game.teams.home)} vs ${escape(game.teams.away)}` : escape(cupOf(game)));
 
   async function showGames() {
     const all = await contents, { clips } = all, home = !opened;
     const teamsOf = (game) => [game.teams?.home, game.teams?.away].filter((name) => name && !["Home", "Away"].includes(name));
-    const teams = [...new Set(all.games.flatMap(teamsOf))].sort((one, two) => one.localeCompare(two, "ko"));
+    // the years to choose from, once there is more than one
+    const years = [...new Set(all.games.map(yearOf).filter(Boolean))].sort().reverse();
+    const year = years.length > 1 && years.includes(link().get("year")) ? link().get("year") : "";
+    const ofYear = all.games.filter((game) => !year || yearOf(game) === year)
+      .sort((one, two) => (two.date || "").localeCompare(one.date || "") || ORDER.indexOf(two.stage) - ORDER.indexOf(one.stage));
+    const teams = [...new Set(ofYear.flatMap(teamsOf))].sort((one, two) => one.localeCompare(two, "ko"));
     const team = teams.includes(link().get("team")) ? link().get("team") : "";
     const filter = document.getElementById("gameFilter");
     filter.classList.toggle("hidden", !home || !teams.length);
-    filter.innerHTML = ["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("");
-    const games = !home ? [gameOf(all, opened)] : team ? all.games.filter((game) => teamsOf(game).includes(team)) : all.games;
+    const choice = (one) => `<button type="button" class="seg${one === year ? " active" : ""}" data-year="${one}" aria-pressed="${one === year}">${one || "모든 연도"}</button>`;
+    filter.innerHTML = (years.length > 1 ? `<div role="group" aria-label="연도">${["", ...years].map(choice).join("")}</div>` : "")
+      + `<div role="group" aria-label="팀">${["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("")}</div>`;
+    const games = !home ? [gameOf(all, opened)] : ofYear.filter((game) => !team || teamsOf(game).includes(team));
     const button = (id, label, points) => `<button type="button" class="btn" data-go="${id}"${id === opened ? ' aria-current="page"' : ""}><span>${label}</span>${
       points ? `<span class="q-score" translate="no">${points[0]} : ${points[1]}</span>` : ""}</button>`;
+    // a tournament is held again the next year: each year has a shelf of its own
+    const shelfOf = (game) => JSON.stringify([cupOf(game), yearOf(game)]);
+    const onShelf = (key) => all.games.filter((game) => shelfOf(game) === key);
+    const daysOf = (game) => new Set(onShelf(shelfOf(game)).map((each) => each.date)).size;
     const rows = await Promise.all(games.map(async (game) => {
       const whole = game.id && !clips[game.id] ? await wholeGame(game.id) : null, ids = whole ? quartersOf(game) : [];
       const sum = whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
@@ -480,19 +503,21 @@
         return `<a class="shared-game" href="${escape(linkTo(game.id || game.quarters.find((quarter) => quarter.id)?.id))}">
           ${first ? `<img alt="" loading="lazy" src="https://i.ytimg.com/vi/${escape(first.video)}/hqdefault.jpg" />` : ""}
           <span class="s-line" translate="no"><b>${pair(game)}</b>${sum ? `<b class="q-score">${sum[0]} : ${sum[1]}</b>` : ""}</span>
-          <span class="s-about">${about(game)}</span></a>`;
+          <span class="s-about">${about(game, daysOf(game) > 1 && dayOf(game))}</span></a>`;
       }
       return `<div class="shared-game">
-        <div class="s-name"><b translate="no">${pair(game)}</b><span class="s-about"><span translate="no">${escape(cupOf(game))}</span> ${about(game)}</span></div>
+        <div class="s-name"><b translate="no">${pair(game)}</b><span class="s-about"><span translate="no">${escape(cupOf(game))}</span> ${about(game, dayOf(game, true))}</span></div>
         <nav class="quarter-nav" aria-label="쿼터">${game.id && whole ? button(game.id, "경기 전체", sum) : ""}${game.quarters.map((quarter) => (quarter.id
           ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)])
           : `<button type="button" class="btn" disabled title="아직 분석하지 않았습니다"><span>${quarter.quarter}Q</span></button>`)).join("")}</nav></div>`;
     }));
-    const cups = [...new Set(games.map(cupOf))];
-    const shelf = (cup) => `<section class="shelf"><h2 translate="no">${escape(cup)}</h2><div>${rows.filter((_, at) => cupOf(games[at]) === cup).join("")}</div></section>`;
-    if (home !== !opened || (home && team !== (document.querySelector("#gameFilter .active")?.dataset.team ?? ""))) return;  // gone elsewhere meanwhile
-    document.getElementById("sharedList").innerHTML = home ? cups.map(shelf).join("")
-      : `<a class="btn plain shared-back" href="${escape(linkTo(null))}">모든 경기</a>${rows.join("")}`;
+    const shelf = (key) => {
+      const [cup] = JSON.parse(key), dates = datesOf(onShelf(key));
+      return `<section class="shelf"><h2 translate="no">${escape(cup)}${dates ? ` <span>${dates}</span>` : ""}</h2><div>${rows.filter((_, at) => shelfOf(games[at]) === key).join("")}</div></section>`;
+    };
+    if (home !== !opened || (home && (team !== (filter.querySelector("[data-team].active")?.dataset.team ?? "") || year !== (filter.querySelector("[data-year].active")?.dataset.year ?? "")))) return;  // gone elsewhere meanwhile
+    document.getElementById("sharedList").innerHTML = home ? [...new Set(games.map(shelfOf))].map(shelf).join("") : rows.join("");
+    document.getElementById("allGames").href = linkTo(null);
   }
 
   /* the corrections of what is open, newest first */
@@ -604,9 +629,10 @@
     });
     // kept in the address, so it is still chosen after coming back from a game
     document.getElementById("gameFilter").addEventListener("click", (event) => {
-      const team = event.target.closest("[data-team]")?.dataset.team, now = link();
-      if (team === undefined) return;
-      if (team) now.set("team", team); else now.delete("team");
+      const chosen = event.target.closest("[data-team], [data-year]")?.dataset, now = link();
+      if (!chosen) return;
+      const kind = "year" in chosen ? "year" : "team";
+      if (chosen[kind]) now.set(kind, chosen[kind]); else now.delete(kind);
       history.replaceState(null, "", `#${now}`);
       document.getElementById("brand").href = linkTo(null);
       showGames();
