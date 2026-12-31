@@ -1057,7 +1057,8 @@ async function loadQuarters() {
       state.quarters = view;
     } catch (_) { /* the quarter's own score is shown */ }
   }
-  renderHead();
+  if (state.box) renderStats();                          // with the head; the teams may change places now
+  else renderHead();
   renderEvents();
 }
 const pointsNow = () => ["home", "away"].map((side) => state.box?.teams?.find((team) => team.team === side)?.PTS ?? 0);
