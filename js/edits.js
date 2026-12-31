@@ -48,7 +48,7 @@
   const TYPES = ["shot_made", "shot_missed", "free_throw_made", "free_throw_missed", "rebound", "assist",
     "pass", "steal", "block", "turnover", "foul", "inbound", "jump_ball"];
   const OUTCOMES = ["3PT_MADE", "3PT_MISSED", "2PT_MADE", "2PT_MISSED", "FT_MADE", "FT_MISSED", "TURNOVER", "FOUL", "POSSESSION"];
-  const ANSWERS = ["shot", "pass", "turnover", "block", "nothing", "home", "away"];
+  const ANSWERS = ["shot", "pass", "turnover", "block", "in_time", "late", "nothing", "home", "away"];
   const ACTIONS = ["merge_prev", "merge_next", "split", "change", "delete"];
   const ID = /^[\w-]{1,64}$/;
 
@@ -59,14 +59,14 @@
   const EVENT = {
     frame_index: whole, t: number, type: oneOf(TYPES), team: oneOf(SIDES), track_id: whole,
     shot_type: oneOf(["2pt", "3pt", "ft"]), made: flag, rebound_type: oneOf(["offensive", "defensive"]),
-    detail: oneOf(["", "offensive rebound", "defensive rebound"]), assisted_by_track: whole,
+    detail: oneOf(["", "offensive rebound", "defensive rebound", "team rebound", "team turnover"]), assisted_by_track: whole,
   };
   // the kinds of edit: what each may carry, and what it must
   const KINDS = {
     add: { fields: EVENT, needs: ["t", "type"], nullable: true },
     patch: { fields: EVENT, needs: [], nullable: true, target: true },
     remove: { fields: {}, needs: [], target: true },
-    answer: { fields: { answer: oneOf(ANSWERS), track_id: whole }, needs: ["answer"], nullable: true, target: true },
+    answer: { fields: { answer: (value) => ANSWERS.includes(value) || /^(player_\d{1,6}|mine(_\d)?|new)$/.test(value), track_id: whole }, needs: ["answer"], nullable: true, target: true },
     play: { fields: { action: oneOf(ACTIONS), t: number, start_t: number, end_t: number, team: oneOf(SIDES), outcome: oneOf(OUTCOMES) }, needs: ["action"], target: true },
   };
 
@@ -122,6 +122,8 @@
       event.points = 0;
     }
     if (event.type.startsWith("free_throw")) event.shot_type = "ft";
+    if (event.type === "rebound" && event.detail === "team rebound" && (event.track_id != null || event.player_id)) event.detail = `${event.rebound_type} rebound`;
+    if (event.detail === "team turnover" && (event.type !== "turnover" || event.track_id != null || event.player_id)) event.detail = "";
     event.source = "manual";
     event.confidence = 1;
   }
@@ -151,6 +153,7 @@
       return event;
     });
     result.events.splice(at, 1, ...made);
+    result.events = result.events.filter((event) => !(option.removes || []).includes(event.id));
     result.events = inOrder(result.events);
   }
 
@@ -324,17 +327,28 @@
   const shotPoints = (event) => event.points || (!wentIn(event) ? 0 : { ft: 1, "3pt": 3 }[shotKind(event)] || 2);
   const longestSeen = (tracks) => Math.max(0, ...tracks.map((track) => track.seconds || 0));
 
+  // in the box score without a single stat; the same rule as in_box on the server
+  const inBox = (track, longest) => {
+    if (!SIDES.includes(track.team)) return false;
+    if (track.listed != null) return !!track.listed;
+    const seconds = track.seconds || 0;
+    return seconds >= 0.2 * longest || (track.jersey_number != null && (track.jersey_confidence ?? 1) >= 0.6 && seconds >= 20);
+  };
+
+  // a rebound or turnover of the team and of no player (FIBA), not one still to be named
+  const ofTeam = (event) => ["rebound", "turnover"].includes(event.type) && event.detail === `team ${event.type}` && event.track_id == null && !event.player_id;
+
   function boxScore(result) {
     const { events, tracks } = result, rows = new Map(), rowOf = new Map();
     const trackOf = new Map(tracks.map((track) => [track.track_id, track]));
-    const rowFor = (id, team) => {
+    const rowFor = (id, team, whole = false) => {
       const track = id != null ? trackOf.get(id) : null, side = team || track?.team || "home";
-      const key = id != null ? `track:${id}` : `unassigned:${team || "home"}`;
+      const key = id != null ? `track:${id}` : `${whole ? "team" : "unassigned"}:${team || "home"}`;
       if (!rows.has(key)) {
         const jersey = id != null ? track?.jersey_number ?? null : null;
         rows.set(key, {
           player_id: track?.player_id || key, jersey_number: jersey, team: side, is_captain: false,
-          name: id == null ? "Unassigned" : track?.name || (jersey !== null ? `#${jersey}` : `Player #${id}`),
+          name: id == null ? (whole ? "Team" : "Unassigned") : track?.name || (jersey !== null ? `#${jersey}` : `Player #${id}`),
           seconds_played: track?.seconds ?? 0, ...Object.fromEntries(COUNTED.map((stat) => [stat, 0])), plus_minus: null,
         });
       }
@@ -342,7 +356,7 @@
       return rows.get(key);
     };
     const longest = longestSeen(tracks);
-    for (const track of tracks) if (SIDES.includes(track.team) && (track.seconds || 0) >= 0.2 * longest) rowFor(track.track_id, track.team);
+    for (const track of tracks) if (inBox(track, longest)) rowFor(track.track_id, track.team);
 
     for (const event of events) {
       const type = event.type || "";
@@ -355,15 +369,15 @@
         if (kind !== "ft") { row.FGA += 1; row.FGM += Number(made); }
         if (made && points >= 2 && event.assisted_by_track != null) rowFor(event.assisted_by_track, event.team).AST += 1;
       } else if (type === "rebound") {
-        const row = rowFor(event.track_id, event.team);
+        const row = rowFor(event.track_id, event.team, ofTeam(event));
         row.REB += 1;
         row[event.rebound_type === "offensive" ? "OREB" : "DREB"] += 1;
-      } else if (COUNTS[type]) rowFor(event.track_id, event.team)[COUNTS[type]] += 1;
+      } else if (COUNTS[type]) rowFor(event.track_id, event.team, ofTeam(event))[COUNTS[type]] += 1;
     }
     plusMinus(events, tracks, rowOf);
     const box = finish(result.job_id, [...rows.values()], result.team_names || {});
     box.unassigned = {
-      events_without_track: events.filter((event) => event.track_id == null && event.type !== "check").length,
+      events_without_track: events.filter((event) => event.track_id == null && event.type !== "check" && !ofTeam(event)).length,
       unmapped_tracks: box.players.filter((each) => each.player_id.startsWith("track:")).length,
     };
     return box;
@@ -379,7 +393,7 @@
       const timed = dated.length > 0 && regular.every((track) => track.seen?.length);
       const rowsOf = (some) => new Set(some.map((track) => rowOf.get(track.track_id)).filter(Boolean));
       if (!regular.length || (!timed && regular.length > ON_COURT)) continue;
-      for (const row of rowsOf(team)) row.plus_minus = 0;
+      for (const row of rowsOf(team.filter((track) => !track.added))) row.plus_minus = 0;
       for (const event of events) {
         const points = basketPoints(event);
         if (!points || !SIDES.includes(event.team)) continue;
@@ -450,7 +464,7 @@
       for (const own of sorted(box.players, (row) => [Number(row.team !== "home"), -row.PTS, -row.REB, row.name])) {
         if (turn[quarter]) {
           own.team = own.team === "home" ? "away" : "home";
-          if (own.player_id.startsWith("unassigned:")) own.player_id = `unassigned:${own.team}`;
+          own.player_id = own.player_id.replace(/^(unassigned|team):.*/, `$1:${own.team}`);
         }
         const { player_id: id, jersey_number: jersey } = own, known = !/^(track|unassigned):/.test(id);
         const key = known || id.startsWith("unassigned:") ? [own.team, id] : jersey !== null ? [own.team, jersey] : [quarter, id];

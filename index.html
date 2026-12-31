@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0f14" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#141414" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="generator" content="court-vision-shared-page" />
   <meta name="robots" content="noindex, nofollow" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://www.youtube.com/oembed https://courtvision-viewer-default-rtdb.asia-southeast1.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; script-src 'self' https://www.youtube.com https://www.gstatic.com/firebasejs/ https://apis.google.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://courtvision-viewer.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
@@ -18,14 +18,17 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
 
-  <link rel="stylesheet" href="css/styles.css?v=20261229f" />
-  <script src="js/i18n.js?v=20261229f"></script>
-  <link rel="stylesheet" href="css/shared.css?v=20261229f" />
-  <script src="js/edits.js?v=20261229f"></script>
-  <script src="js/edit_log.js?v=20261229f"></script>
-  <script src="js/sign_in.js?v=20261229f"></script>
-  <script src="js/requests.js?v=20261229f"></script>
-  <script src="js/shared.js?v=20261229f"></script>
+  <script src="js/theme.js?v=20261231x"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261231x" />
+  <script src="js/i18n.js?v=20261231x"></script>
+  <script src="js/notes.js?v=20261231x"></script>
+  <script src="js/fiba_rules.js?v=20261231x"></script>
+  <link rel="stylesheet" href="css/shared.css?v=20261231x" />
+  <script src="js/edits.js?v=20261231x"></script>
+  <script src="js/edit_log.js?v=20261231x"></script>
+  <script src="js/sign_in.js?v=20261231x"></script>
+  <script src="js/requests.js?v=20261231x"></script>
+  <script src="js/shared.js?v=20261231x"></script>
 </head>
 <body class="shared">
   <header class="topbar">
@@ -33,111 +36,42 @@
       <span class="logo">🏀</span>
       <div>
         <h1>Court Vision</h1>
-        <p class="sub">로컬 듀얼 GPU 농구 분석 · 스탯시트 · 2D 플레이북</p>
       </div>
     </a>
+    <div class="gpu-pills" id="gpuPills" role="group" aria-label="GPU"></div>
     <button class="run-now hidden" id="runNow" type="button" title="지금 분석 중인 작업입니다. 누르면 그 작업을 엽니다">
       <span class="r-name" id="runName"></span><span class="r-part" id="runPart"></span><b id="runPct"></b>
       <span id="runTime"></span><span class="r-left" id="runLeft"></span>
       <i id="runBar"></i>
     </button>
-    <div class="gpu-pills" id="gpuPills">
-      <div class="gpu-pill idle"><span class="dot"></span>GPU 0 · 감지 <b>대기</b></div>
-      <div class="gpu-pill idle"><span class="dot"></span>GPU 1 · OCR <b>대기</b></div>
-    </div>
     <div class="top-actions">
-      <span class="chip" id="systemChip">시스템 확인 중…</span>
+      <button class="btn ghost" id="themeBtn" type="button">라이트</button>
       <button class="btn ghost" id="langBtn" type="button">English</button>
-      <button class="btn ghost" id="refreshBtn" title="새로고침">↻</button>
+      <button class="btn" id="rulesBtn" type="button">FIBA 규칙</button>
+      <button class="btn primary hidden" id="askOpen" type="button" translate="no">영상 요청</button>
     </div>
   </header>
 
   <main>
-    <section class="card" id="sharedGames"><div class="card-head"><h2>경기</h2><div class="segmented hidden" id="gameFilter" role="group" aria-label="팀"></div></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details></section><section class="card hidden" id="sharedAsk"><div class="card-head"><h2>영상 요청</h2><span class="chip" id="sharedAskCount">0</span></div><form id="askForm" class="ask-form"><input id="askLink" required maxlength="300" placeholder="YouTube 링크" aria-label="YouTube 링크" /><input id="askStart" maxlength="8" placeholder="시작 0:00:00" aria-label="경기 시작 시간" /><input id="askEnd" maxlength="8" placeholder="끝 0:00:00" aria-label="경기 끝 시간" /><button class="btn primary small">요청</button></form><p class="hint">한 영상에 여러 경기가 있으면 경기의 시작과 끝 시간을 넣으세요. 승인되면 순서대로 분석합니다.</p><div id="sharedAskRows"></div></section>
-    <!-- ================= 업로드 / 분석 시작 ================= -->
-    <section class="card upload-card" id="uploadCard">
-      <div class="card-head">
-        <h2>경기 영상 가져오기</h2>
-        <div class="segmented" id="sourceTabs">
-          <button class="seg active" data-source="file">파일 업로드</button>
-          <button class="seg" data-source="youtube">YouTube / Live URL</button>
-        </div>
+    <section class="card" id="sharedGames"><div class="hidden" id="gameFilter" role="group" aria-label="팀"></div><div id="sharedList"></div><details id="sharedEdits" class="hidden"><summary><span>수정 내역</span> <span class="chip" id="sharedEditCount">0</span></summary><div id="sharedMe"></div><div id="sharedEditRows"></div></details></section><section class="card hidden" id="sharedAsk"><div class="card-head"><h2>영상 요청</h2><span class="chip" id="sharedAskCount">0</span></div><div id="sharedAskRows"></div></section>
+    <p class="hint opening hidden" id="opening" role="status">불러오는 중…</p>
+    <!-- 지금 열린 쿼터 -->
+    <div class="card quarter-card hidden" id="quarterTabs">
+      <div class="quarter-name">
+        <h2 class="quarter-title" id="quarterTitle" translate="no"></h2>
+        <p class="head-score" id="headScore" aria-live="polite"></p>
       </div>
-
-      <div class="source-pane" data-pane="file" id="paneFile">
-        <label class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden />
-          <span class="dz-icon">⬆</span>
-          <strong>.mp4 / .mov 파일을 끌어다 놓거나 클릭</strong>
-          <small>45분 1080p 원본 그대로 올려도 됩니다 (청크 업로드, 이어올리기 지원)</small>
-          <span class="dz-file" id="fileLabel"></span>
-        </label>
-        <label class="field wide">
-          <span>이름 (선택)</span>
-          <input type="text" id="fileTitle" maxlength="80" placeholder="예: LM vs 하랑 · 1쿼터" />
-        </label>
+      <div class="quarter-head hidden" id="quarterHead">
+        <div id="gameBar" class="hidden"><button class="btn ghost" id="gameBack">전체 박스스코어</button></div>
+        <nav class="quarter-nav" id="quarterNav" aria-label="쿼터"></nav>
       </div>
-
-      <div class="source-pane hidden" data-pane="youtube" id="paneYoutube">
-        <label class="field wide">
-          <span>YouTube / YouTube Live 주소</span>
-          <input type="url" id="ytUrl" placeholder="https://www.youtube.com/watch?v=..." />
-        </label>
-        <div class="row">
-          <label class="field">
-            <span>구간 선택</span>
-            <select id="ytWindow">
-              <option value="full" selected>전체 경기 (44:50)</option>
-              <option value="1Q">1쿼터</option>
-              <option value="2Q">2쿼터</option>
-              <option value="3Q">3쿼터</option>
-              <option value="4Q">4쿼터</option>
-              <option value="1H">전반</option>
-              <option value="2H">후반</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>제목 (선택)</span>
-            <input type="text" id="ytTitle" placeholder="e.g. Sunday League · Home vs Away" />
-          </label>
-        </div>
-        <p class="hint">yt-dlp가 필요한 구간만 잘라서 내려받습니다 (ffmpeg 구간 컷). 정확한 시간(HH:MM:SS)은 아래 “분석 구간”에서 지정하세요.</p>
-      </div>
-
-      <div class="advanced">
-        <div class="row">
-          <label class="field"><span>분석 시작 (HH:MM:SS)</span><input type="text" id="trimStart" value="00:00:00" placeholder="00:00:00" inputmode="numeric" /></label>
-          <label class="field"><span>분석 끝 (HH:MM:SS · 비우면 끝까지)</span><input type="text" id="trimEnd" value="" placeholder="예: 00:11:00" inputmode="numeric" /></label>
-          <label class="field">
-            <span>분석 FPS</span>
-            <select id="targetFps">
-              <option value="0" selected>원본 그대로 (정확도 최우선)</option>
-              <option value="30">30 fps</option>
-              <option value="15">15 fps (빠른 프로토타입)</option>
-              <option value="10">10 fps (초안)</option>
-            </select>
-          </label>
-        </div>
-        <details>
-          <summary>정확도 세부 설정</summary>
-          <div class="row">
-            <label class="field"><span>블러 판정 임계값 (라플라시안 분산)</span><input type="number" id="blurThreshold" min="0" step="5" value="55" /></label>
-            <label class="field"><span>샤프도 윈도우 (프레임)</span><input type="number" id="sharpWindow" min="1" max="15" step="1" value="3" /></label>
-          </div>
-        </details>
-      </div>
-
-      <div class="upload-actions">
-        <button class="btn primary" id="startBtn">분석 시작</button>
-        <label class="calib-first"><input type="checkbox" id="calibFirst" checked /> 분석 전에 코트부터 맞추기 (추천)</label>
-        <label class="calib-first" title="쿼터와 타임아웃을 찾아 쿼터별로 분석하고 경기 전체 박스스코어를 만듭니다"><input type="checkbox" id="fullGame" /> 전체 경기입니다 (쿼터별로 나누기)</label>
-        <span class="upload-progress" id="uploadProgress"></span>
-      </div>
-      <div class="progress-bar hidden" id="uploadBarWrap"><div class="progress-bar-fill" id="uploadBar"></div></div>
-    </section>
+      <nav class="tabs segmented hidden" id="mainTabs" aria-label="보기">
+        <button class="tab active" data-tab="review">경기 영상</button>
+        <button class="tab" data-tab="playbook">플레이북</button>
+      </nav>
+    </div>
 
     <!-- ================= 전체 경기: 쿼터 나누기 ================= -->
-    <div id="gameBar" class="hidden"><button class="btn ghost small" id="gameBack">← 전체 경기로</button></div>
     <section class="card game-card hidden" id="gameCard">
       <div class="card-head">
         <h2 id="gameTitle">전체 경기</h2>
@@ -148,24 +82,24 @@
       </div>
       <p class="hint" id="gameNote"></p>
       <div class="progress-bar hidden" id="gameScanWrap"><div class="progress-bar-fill" id="gameScanBar" style="width:0%"></div></div>
+      <div class="hidden" id="gameBox">
+        <div class="card-head">
+          <h2>경기 전체 박스스코어</h2>
+          <div class="row tight"><span class="chip" id="gameScore">-</span><a class="btn ghost small" id="gameCsv" href="#" download>CSV</a></div>
+        </div>
+        <div class="table-scroll"><table class="stat-table" id="gameTable"><tbody id="gameRows"></tbody></table></div>
+        <p class="hint">숫자를 누르면 모든 쿼터에서 그 장면들을 볼 수 있습니다. 등번호가 같은 선수는 쿼터를 합쳐 계산합니다.</p>
+      </div>
       <div class="game-grid hidden" id="gameGrid">
         <div class="table-scroll">
           <table class="stat-table section-table">
-            <thead><tr><th>쿼터</th><th class="help" title="영상에서의 시간입니다">시작 시간</th><th class="help" title="영상에서의 시간입니다">종료 시간</th><th class="help" title="영상에서의 시간입니다">뺄 구간 (타임아웃)</th><th class="help score" title="쿼터가 끝난 시점의 점수판 점수로, 경기 시작부터 누적된 점수입니다"><span>누적 점수</span><small id="boardTeams" translate="no"></small></th><th class="help score" title="각 쿼터에서만 나온 득점으로, 영상 분석에서 찾은 값입니다"><span>쿼터별 점수</span><small id="pointTeams" translate="no"></small></th><th></th></tr></thead>
+            <thead><tr><th>쿼터</th><th class="help" title="영상에서의 시간입니다">시작 시간</th><th class="help" title="영상에서의 시간입니다">종료 시간</th><th class="help" title="영상에서의 시간입니다">제외할 구간 (타임아웃)</th><th class="help score" title="쿼터 종료 시점의 점수판 점수입니다 (경기 시작부터 누적)"><span>누적 득점</span><small id="boardTeams" translate="no"></small></th><th class="help score" title="해당 쿼터의 득점만 집계한 값입니다 (영상 분석 결과)"><span>쿼터별 점수</span><small id="pointTeams" translate="no"></small></th><th></th></tr></thead>
             <tbody id="sectionRows"></tbody>
           </table>
         </div>
         <figure class="section-still"><img id="sectionStill" alt="" /><figcaption id="sectionTime">시간을 누르면 그 장면이 보입니다</figcaption></figure>
       </div>
       <button class="btn ghost small hidden" id="addSection">+ 쿼터</button>
-      <div class="hidden" id="gameBox">
-        <div class="card-head">
-          <h2>경기 전체 박스스코어</h2>
-          <div class="row tight"><span class="chip" id="gameScore">— : —</span><a class="btn ghost small" id="gameCsv" href="#" download>CSV</a></div>
-        </div>
-        <div class="table-scroll"><table class="stat-table"><thead id="gameHead"></thead><tbody id="gameRows"></tbody></table></div>
-        <p class="hint">숫자를 누르면 모든 쿼터에서 그 장면들을 볼 수 있습니다. 등번호가 같은 선수는 쿼터를 합쳐 계산합니다.</p>
-      </div>
     </section>
 
     <aside class="game-player hidden" id="gamePlayer" aria-label="장면 보기">
@@ -182,85 +116,50 @@
       <div class="job-meta" id="jobMeta"></div>
       <div class="progress-bar"><div class="progress-bar-fill" id="jobBar" style="width:0%"></div></div>
       <div class="gpu-grid" id="gpuGrid"></div>
+      <div class="job-system">
+      <span class="chip" id="systemChip">시스템 확인 중…</span>
+      <button class="btn ghost small" id="refreshBtn" title="새로고침">↻</button>
+      </div>
       <div class="job-foot">
         <span id="jobMessage"></span>
         <div class="row tight">
           <button class="btn ghost small hidden" id="stopBtn" title="진행 중이거나 대기 중인 분석을 멈춥니다">분석 중단</button>
-          <button class="btn ghost small" id="reanalyzeBtn" title="캘리브레이션을 적용해 다시 분석">재분석</button>
+          <button class="btn ghost small" id="reanalyzeBtn" title="코트 설정을 적용해 다시 분석">재분석</button>
           <button class="btn ghost small" id="newJobBtn">새 영상</button>
         </div>
       </div>
     </section>
 
-    <!-- 두 팀 명단: 다음 분석이 등번호를 고를 때 씁니다 -->
-    <section class="card lineup-card hidden" id="lineupCard">
-      <div class="card-head">
-        <h2>선수 명단</h2>
-        <div class="row tight">
-          <span class="chip" id="lineupChip"></span>
-          <button class="btn ghost small" id="lineupToggle" aria-expanded="false" aria-controls="lineupBody">열기</button>
-        </div>
-      </div>
-      <form class="hidden" id="lineupBody">
-        <p class="hint">이 경기에서 뛴 선수를 한 줄에 한 명씩, 등번호부터 적으세요 (예: 8 홍길동). 이름은 없어도 됩니다. 적어 두면 명단에 없는 번호는 붙지 않습니다.</p>
-        <p class="hint hidden" id="lineupGuess">분석한 영상에서 읽은 번호로 미리 채웠습니다. 틀린 번호는 지우고 빠진 선수를 더한 뒤 저장하세요.</p>
-        <div class="lineup-grid">
-          <div><label class="field"><span>팀 이름</span><input type="text" id="lineupTeam0" maxlength="40" /></label>
-            <label class="field"><span>선수</span><textarea id="lineupList0" rows="10" spellcheck="false"></textarea></label></div>
-          <div><label class="field"><span>팀 이름</span><input type="text" id="lineupTeam1" maxlength="40" /></label>
-            <label class="field"><span>선수</span><textarea id="lineupList1" rows="10" spellcheck="false"></textarea></label></div>
-        </div>
-        <div class="row tight"><button type="submit" class="btn primary small">저장</button>
-          <span class="hint">다음 분석부터 쓰입니다. 지금 보이는 결과는 바뀌지 않습니다.</span></div>
-      </form>
-    </section>
 
     <!-- 새 영상: 분석 전에 코트부터 맞춥니다 (#calibCard가 이리로 옮겨집니다) -->
     <section id="calibFirstSlot"></section>
 
-    <!-- ================= 탭 ================= -->
-    <nav class="tabs hidden" id="mainTabs">
-      <button class="tab active" data-tab="review">1 · 영상 &amp; 박스스코어</button>
-      <button class="tab" data-tab="playbook">2 · 2D 플레이북</button>
-      <button class="btn ghost small" id="reanalyzeDone" title="같은 영상을 처음부터 다시 분석합니다">재분석</button>
-    </nav>
 
-    <div id="warnBanner" class="warn hidden"></div>
+
 
     <!-- ================= TAB 1 ================= -->
     <section class="tab-pane" data-pane="review" id="tabReview">
       <div class="review-grid">
         <div class="card video-card">
-          <div class="card-head">
-            <h2 class="now-title"><span id="videoTitle">경기 영상</span></h2>
-            <div class="row tight">
-              <label class="toggle"><input type="checkbox" id="overlayToggle" checked /><span>주석 오버레이</span></label>
-              <span class="chip" id="lockChip">코트 락 —</span>
-              <span class="info" tabindex="0" role="button" aria-label="코트 락 설명">i<span class="info-tip" role="tooltip">
-                <b>코트 락이란?</b>
-                <span>각 프레임에서 코트 위치를 얼마나 확신하는지 나타냅니다. 선수 위치, 2점/3점 구분, 슛 판정이 여기에 달려 있습니다.</span>
-                <span><i style="background:#5ddc8b"></i><span>60% 초과: 양호</span></span>
-                <span><i style="background:#f2c14e"></i><span>30–60%: 주의해서 보세요</span></span>
-                <span><i style="background:#ff6b6b"></i><span>30% 이하: 오류가 많을 수 있습니다</span></span>
-                <span>높이려면 노란색·빨간색 구간의 프레임을 캘리브레이션에 추가하고 재분석하세요.</span>
-              </span></span>
-            </div>
-          </div>
           <div class="video-wrap">
             <youtube-video id="video" controls></youtube-video>
             <div class="video-empty" id="videoEmpty">분석이 끝나면 영상이 표시됩니다</div>
           </div>
-          <div class="confidence-strip" id="confidenceStrip" title="프레임별 코트 호모그래피 신뢰도"></div>
-          <div class="legend">
-            <span><i class="sw home"></i><span data-team-name="home">Home</span></span>
-            <span><i class="sw away"></i><span data-team-name="away">Away</span></span>
-            <span class="muted">초록 = 코트 락 양호 · 노랑/빨강 = 신뢰도 저하</span>
+          <div class="video-bar">
+            <h2 class="now-title"><span id="videoTitle">경기 영상</span></h2>
+            <span class="legend"><span><i class="sw home"></i><span data-team-name="home">Home</span></span>
+              <span><i class="sw away"></i><span data-team-name="away">Away</span></span></span>
+            <label class="toggle"><input type="checkbox" id="overlayToggle" checked /><span>등번호와 박스 표시</span></label>
           </div>
         </div>
 
         <div class="card pbp-card">
           <div class="card-head">
-            <h2>플레이바이플레이</h2>
+            <h2>Play-by-Play</h2>
+            <div class="segmented small" id="teamAs" role="group" aria-label="팀 표시 방법">
+              <button class="seg" type="button" data-as="name">팀 이름</button>
+              <button class="seg" type="button" data-as="color">팀 색</button>
+            </div>
             <div class="row tight">
               <div class="segmented small" id="teamFilter" role="group" aria-label="팀별로 보기">
                 <button class="seg active" type="button" data-team="">전체</button>
@@ -268,40 +167,43 @@
                 <button class="seg" type="button" data-team="away" data-team-name="away">Away</button>
               </div>
               <select id="eventFilter" class="mini-select">
-                <option value="">전체 이벤트</option>
+                <option value="">모든 플레이</option>
                 <option value="shot_made">성공 슛</option>
                 <option value="shot_missed">실패 슛</option>
                 <option value="rebound">리바운드</option>
                 <option value="pass">패스</option>
                 <option value="turnover">턴오버</option>
                 <option value="steal">스틸</option>
-                <option value="block">블록</option>
+                <option value="block">블록슛</option>
                 <option value="foul">파울</option>
-                <option value="inbound">인바운드</option>
+                <option value="inbound">드로인</option>
                 <option value="check">확인 필요</option>
+                <option value="nobody">선수 미지정</option>
               </select>
-              <button class="btn ghost small" id="addEventBtn">+ 이벤트</button>
             </div>
           </div>
           <div class="event-list" id="eventList"></div>
+          <button class="btn ghost" id="addEventBtn">플레이 추가</button>
           <form class="event-form hidden" id="eventForm">
             <div class="row">
-              <label class="field"><span>시간 (시:분:초)</span><input type="text" id="evT" inputmode="text" autocomplete="off" placeholder="00:01:13.6" /></label>
+              <label class="field"><span>시간 (시:분:초)</span><input type="text" id="evT" data-time-wheel inputmode="text" autocomplete="off" placeholder="00:01:13.6" /></label>
               <label class="field"><span>종류</span>
                 <select id="evType">
-                  <option value="shot_made">2점 성공</option>
-                  <option value="shot_missed">2점 실패</option>
-                  <option value="shot_made" data-shot="3pt">3점 성공</option>
-                  <option value="shot_missed" data-shot="3pt">3점 실패</option>
+                  <option value="shot_made">2점슛 성공</option>
+                  <option value="shot_missed">2점슛 실패</option>
+                  <option value="shot_made" data-shot="3pt">3점슛 성공</option>
+                  <option value="shot_missed" data-shot="3pt">3점슛 실패</option>
                   <option value="free_throw_made">자유투 성공</option>
                   <option value="free_throw_missed">자유투 실패</option>
                   <option value="rebound">리바운드</option>
+                  <option value="rebound" data-of-team>팀 리바운드</option>
                   <option value="assist">어시스트</option>
                   <option value="steal">스틸</option>
-                  <option value="block">블록</option>
+                  <option value="block">블록슛</option>
                   <option value="turnover">턴오버</option>
+                  <option value="turnover" data-of-team>팀 턴오버</option>
                   <option value="foul">파울</option>
-                  <option value="inbound">인바운드</option>
+                  <option value="inbound">드로인</option>
                   <option value="jump_ball">점프볼</option>
                   <option value="pass">패스</option>
                 </select>
@@ -321,40 +223,73 @@
       <!-- 공유 페이지에서 온 수정은 경기가 열려 있으면 영상 바로 아래인 이리로 옮겨집니다 -->
       <div id="reviewSlot"></div>
 
+      <div class="low-grid">
       <div class="card stats-card">
         <div class="card-head">
-          <h2>박스스코어</h2>
+          <h2 id="statTitle">박스스코어</h2>
           <div class="row tight">
-            <span class="chip" id="scoreChip">— : —</span>
-            <a class="btn ghost small" id="csvBtn" href="#" download>CSV</a>
-            <a class="btn ghost small" id="jsonBtn" href="#" download>JSON</a>
+            <button class="btn ghost" id="namesBtn" type="button">선수 수정</button>
           </div>
-        </div>
-        <div class="team-names">
-          <label class="field"><span id="homeShirt">Home</span><input type="text" id="homeName" maxlength="40" placeholder="팀 이름 입력" /></label>
-          <label class="field"><span id="awayShirt">Away</span><input type="text" id="awayName" maxlength="40" placeholder="팀 이름 입력" /></label>
         </div>
         <div class="table-scroll">
           <table class="stat-table" id="statTable">
-            <thead></thead>
             <tbody></tbody>
           </table>
         </div>
-        <p class="shared-note">선수 이름은 이 브라우저에만 저장됩니다. 다른 사람에게 보이지 않고 어디에도 보내지 않습니다.</p>
-        <p class="hint">이름을 입력하고 Enter를 누르면 저장되고, 같은 영상을 재분석해도 유지됩니다. 스탯은 이벤트 로그에서 계산됩니다. 값을 고치려면 영상 옆 이벤트를 수정하거나 수동 이벤트를 추가하세요.</p>
+        <p class="hint">숫자를 누르면 해당 플레이가 표시됩니다</p>
+        <div class="row tight">
+          <a class="btn plain" id="csvBtn" href="#" download>CSV 내려받기</a>
+          <a class="btn plain" id="jsonBtn" href="#" download>JSON 내려받기</a>
+        </div>
+      </div>
+
+      <section class="card notes-card" id="notesCard">
+        <div class="card-head"><h2>정확도 노트</h2>
+          <div class="row tight">
+              <span class="info" tabindex="0" role="button" aria-label="코트 인식률 설명">i<span class="info-tip" role="tooltip">
+                <b>코트 인식률이란?</b>
+                <span>각 프레임에서 코트 위치를 얼마나 확신하는지 나타냅니다. 선수 위치, 2점/3점 구분, 슛 판정이 여기에 달려 있습니다.</span>
+                <span><i style="background:var(--good)"></i><span>60% 초과: 양호</span></span>
+          </div></div>
+        <div id="notesTodo"></div>
+        <dl class="facts" id="notesFacts"></dl>
+        <details id="notesInner"><summary>기술 정보</summary><ul id="notesInnerRows"></ul></details>
+      </section>
       </div>
 
       <div id="calibSlot">
+    <!-- 두 팀 명단: 다음 분석이 등번호를 고를 때 씁니다 -->
+    <section class="card lineup-card hidden" id="lineupCard">
+      <div class="card-head">
+        <h2>선수 명단</h2>
+        <div class="row tight">
+          <span class="chip" id="lineupChip"></span>
+          <button class="btn ghost small" id="lineupToggle" aria-expanded="false" aria-controls="lineupBody">열기</button>
+        </div>
+      </div>
+      <form class="hidden" id="lineupBody">
+        <p class="hint">출전 선수를 한 줄에 한 명씩, 등번호부터 입력하세요 (예: 8 홍길동). 이름은 생략할 수 있습니다. 명단에 없는 등번호는 분석에 사용되지 않습니다.</p>
+        <p class="hint hidden" id="lineupGuess">분석한 영상에서 읽은 번호로 미리 채웠습니다. 틀린 번호는 지우고 빠진 선수를 더한 뒤 저장하세요.</p>
+        <div class="lineup-grid">
+          <div><label class="field"><span>팀 이름</span><input type="text" id="lineupTeam0" maxlength="40" /></label>
+            <label class="field"><span>선수</span><textarea id="lineupList0" rows="10" spellcheck="false"></textarea></label></div>
+          <div><label class="field"><span>팀 이름</span><input type="text" id="lineupTeam1" maxlength="40" /></label>
+            <label class="field"><span>선수</span><textarea id="lineupList1" rows="10" spellcheck="false"></textarea></label></div>
+        </div>
+        <div class="row tight"><button type="submit" class="btn primary small">저장</button>
+          <span class="hint">다음 분석부터 적용됩니다. 현재 결과는 바뀌지 않습니다.</span></div>
+      </form>
+    </section>
       <div class="card" id="calibCard">
         <div class="card-head">
-          <h2>코트 캘리브레이션 <span class="muted">— 정확도의 기준점</span></h2>
+          <h2>코트 설정</h2>
           <div class="row tight">
-            <span class="chip" id="calibChip">앵커 0개</span>
+            <span class="chip" id="calibChip">기준 화면 0개</span>
             <button class="btn ghost small" id="calibToggle">열기</button>
           </div>
         </div>
         <div class="calib-body hidden" id="calibBody">
-          <p class="hint">코트 전체가 보이지 않아도 됩니다. ① 코트 지도에서 화면에 보이는 지점을 고르고 ② 영상에서 같은 위치를 클릭하세요. 한 직선 위에 있지 않은 4점 이상이면 코트 라인이 영상 위에 바로 그려집니다. <b>양쪽 골대 화면에 하나씩</b> 앵커를 두고, 중앙 화면에는 하프라인 위 2–3점만 찍어 보정하면 가장 정확합니다.</p>
+          <p class="hint">코트 전체가 보이지 않아도 됩니다. ① 코트 지도에서 화면에 보이는 지점을 고르고 ② 영상에서 같은 위치를 클릭하세요. 한 직선 위에 있지 않은 4점 이상이면 코트 라인이 영상 위에 바로 그려집니다. <b>양쪽 골대 화면에 하나씩</b> 기준 화면을 두고, 중앙 화면에는 하프라인 위 2–3점만 찍어 보정하면 가장 정확합니다.</p>
           <div class="calib-grid">
             <div class="calib-stage">
               <div class="calib-frames" id="calibFrames"></div>
@@ -372,24 +307,28 @@
                 <span class="calib-status" id="calibStatus">먼저 프레임을 가져오세요</span>
                 <button class="btn ghost small" id="calibUndo">마지막 점 취소</button>
                 <button class="btn ghost small" id="calibReset">점 지우기</button>
-                <button class="btn primary small" id="calibSave">앵커 저장</button>
+                <button class="btn primary small" id="calibSave">기준 화면 저장</button>
               </div>
+              <div class="confidence-strip" id="confidenceStrip" title="프레임별 코트 인식률"></div>
               <div class="court-moments hidden" id="courtMoments"></div>
             </div>
             <div class="calib-list">
-              <h3>코트 지도 <span class="muted">— 아래쪽이 카메라 쪽</span></h3>
+              <h3>코트 지도 <span class="muted">아래쪽이 카메라 쪽</span></h3>
               <svg id="calibMap" viewBox="-1.2 -1.2 30.4 17.4" role="group" aria-label="코트 기준점 선택"></svg>
               <p class="calib-pick" id="calibPick">지도에서 지점을 선택하세요</p>
-              <h3>저장된 앵커</h3>
-              <p class="hint">앵커를 누르면 저장된 점과 추정한 코트가 영상 위에 보입니다</p>
+              <h3>저장된 기준 화면</h3>
+              <p class="hint">기준 화면을 누르면 저장된 점과 추정한 코트가 영상 위에 보입니다</p>
               <ul id="calibAnchors"></ul>
-              <button class="btn primary small" id="calibReanalyze">앵커 적용해 재분석</button>
+              <button class="btn primary small" id="calibReanalyze">기준 화면을 적용해 재분석</button>
               <p class="hint" id="calibRunHint">재분석은 같은 영상을 다시 처리합니다 (원본 FPS 기준).</p>
             </div>
           </div>
         </div>
       </div>
       </div>
+      <section class="card again-card"><div><h2>재분석</h2><p class="hint">같은 영상을 처음부터 다시 분석합니다. 입력한 이름과 수정한 플레이는 유지됩니다.</p></div>
+      <button class="btn ghost" id="reanalyzeDone" title="같은 영상을 처음부터 다시 분석합니다">재분석</button>
+      </section>
     </section>
 
     <!-- ================= TAB 2 ================= -->
@@ -399,15 +338,15 @@
           <div class="card-head">
             <h2 class="now-title"><small class="now-job" id="playJob"></small><span id="playTitle">플레이 선택</span></h2>
             <div class="row tight">
-              <span class="chip" id="playOutcome">—</span>
-              <span class="chip" id="playLock">락 —</span>
-              <span class="info" tabindex="0" role="button" aria-label="코트 락 설명">i<span class="info-tip" role="tooltip">
-                <b>코트 락이란?</b>
+              <span class="chip" id="playOutcome">-</span>
+              <span class="chip" id="playLock">코트 인식률</span>
+              <span class="info" tabindex="0" role="button" aria-label="코트 인식률 설명">i<span class="info-tip" role="tooltip">
+                <b>코트 인식률이란?</b>
                 <span>각 프레임에서 코트 위치를 얼마나 확신하는지 나타냅니다. 선수 위치, 2점/3점 구분, 슛 판정이 여기에 달려 있습니다.</span>
-                <span><i style="background:#5ddc8b"></i><span>60% 초과: 양호</span></span>
-                <span><i style="background:#f2c14e"></i><span>30–60%: 주의해서 보세요</span></span>
-                <span><i style="background:#ff6b6b"></i><span>30% 이하: 오류가 많을 수 있습니다</span></span>
-                <span>높이려면 노란색·빨간색 구간의 프레임을 캘리브레이션에 추가하고 재분석하세요.</span>
+                <span><i style="background:var(--good)"></i><span>60% 초과: 양호</span></span>
+                <span><i style="background:var(--warn)"></i><span>30–60%: 주의해서 보세요</span></span>
+                <span><i style="background:var(--bad)"></i><span>30% 이하: 오류가 많을 수 있습니다</span></span>
+                <span>높이려면 노란색·빨간색 구간의 화면을 코트 설정에 추가하고 재분석하세요.</span>
               </span></span>
             </div>
           </div>
@@ -418,7 +357,7 @@
           </div>
           </div>
           <div class="board-bar hidden" id="boardBar">
-            <span class="row tight"><button class="btn ghost small" id="boardPrev">‹ 이전 단계</button><span class="chip" id="boardStep">—</span><button class="btn ghost small" id="boardNext">다음 단계 ›</button></span>
+            <span class="row tight"><button class="btn ghost small" id="boardPrev">‹ 이전 단계</button><span class="chip" id="boardStep">-</span><button class="btn ghost small" id="boardNext">다음 단계 ›</button></span>
             <span class="board-key"><svg viewBox="0 0 44 14" aria-hidden="true"><path d="M1 7q4-9 8 0t8 0 8 0 8 0h4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M36 3l7 4-7 4z" fill="currentColor"/></svg><span>드리블</span></span>
             <span class="board-key"><svg viewBox="0 0 44 14" aria-hidden="true"><path d="M1 7h36" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/><path d="M36 3l7 4-7 4z" fill="currentColor"/></svg><span>패스</span></span>
             <span class="board-key"><svg viewBox="0 0 44 14" aria-hidden="true"><path d="M1 7h36" stroke="currentColor" stroke-width="2"/><path d="M36 3l7 4-7 4z" fill="currentColor"/></svg><span>컷 · 이동</span></span>
@@ -450,10 +389,10 @@
         <div class="playbook-side">
           <div class="card hidden" id="playEdit">
             <div class="card-head">
-              <h2>이 플레이 고치기</h2>
-              <span class="info" tabindex="0" role="button" aria-label="플레이 고치기 설명">i<span class="info-tip" role="tooltip">
+              <h2>이 플레이 수정</h2>
+              <span class="info" tabindex="0" role="button" aria-label="플레이 수정 설명">i<span class="info-tip" role="tooltip">
                 <span>시작이나 끝을 옮기면 바로 옆 플레이도 함께 맞춰집니다.</span>
-                <span>플레이바이플레이와 박스스코어는 바뀌지 않습니다.</span>
+                <span>Play-by-Play와 박스스코어는 바뀌지 않습니다.</span>
                 <span>재분석하면 여기서 고친 내용은 사라집니다.</span>
               </span></span>
             </div>
@@ -462,16 +401,16 @@
               <button class="btn ghost small" id="playJoinNext" title="바로 뒤 플레이와 하나로 합칩니다">뒤 플레이와 합치기</button>
               <button class="btn ghost small" id="playSplit" title="지금 보고 있는 순간에서 둘로 나눕니다">여기서 나누기</button>
               <button class="btn ghost small danger" id="playDelete">플레이 삭제</button>
-              <label class="field"><span>시작</span><span class="row tight"><input type="text" id="playStart" inputmode="decimal" /><button class="btn ghost small" id="playStartHere" title="지금 보고 있는 순간을 넣습니다">지금</button></span></label>
-              <label class="field"><span>끝</span><span class="row tight"><input type="text" id="playEnd" inputmode="decimal" /><button class="btn ghost small" id="playEndHere" title="지금 보고 있는 순간을 넣습니다">지금</button></span></label>
+              <label class="field"><span>시작</span><span class="row tight"><input type="text" id="playStart" data-time-wheel inputmode="decimal" /><button class="btn ghost small" id="playStartHere" title="지금 보고 있는 순간을 넣습니다">지금</button></span></label>
+              <label class="field"><span>끝</span><span class="row tight"><input type="text" id="playEnd" data-time-wheel inputmode="decimal" /><button class="btn ghost small" id="playEndHere" title="지금 보고 있는 순간을 넣습니다">지금</button></span></label>
               <label class="field"><span>공격 팀</span><select id="playTeam"><option value="" hidden>미지정</option><option value="home" data-team-name="home">Home</option><option value="away" data-team-name="away">Away</option></select></label>
               <label class="field"><span>결과</span><select id="playResult">
-                <option value="2PT_MADE">2점 성공</option><option value="2PT_MISSED">2점 실패</option>
-                <option value="3PT_MADE">3점 성공</option><option value="3PT_MISSED">3점 실패</option>
+                <option value="2PT_MADE">2점슛 성공</option><option value="2PT_MISSED">2점슛 실패</option>
+                <option value="3PT_MADE">3점슛 성공</option><option value="3PT_MISSED">3점슛 실패</option>
                 <option value="FT_MADE">자유투 성공</option><option value="FT_MISSED">자유투 실패</option>
                 <option value="TURNOVER">턴오버</option><option value="FOUL">파울</option><option value="POSSESSION">슛 없음</option>
               </select></label>
-              <button class="btn primary small" id="playSaveEdit">고친 내용 저장</button>
+              <button class="btn primary small" id="playSaveEdit">수정 내용 저장</button>
               <button class="btn ghost small" id="playRestore" title="이 영상의 모든 플레이를 분석 직후 상태로 되돌립니다">처음 상태로 되돌리기</button>
             </div>
           </div>
@@ -497,6 +436,7 @@
                 <option value="all">All Defenses</option>
                 <option value="man_to_man">Man-to-Man</option>
                 <option value="2-3_zone">2-3 Zone</option>
+                <option value="unknown">수비 불확실</option>
                 <option value="3-2_zone">3-2 Zone</option>
                 <option value="1-3-1_zone">1-3-1 Zone</option>
                 <option value="full_court_press">Full-Court Press</option>
@@ -521,20 +461,46 @@
         </div>
       </div>
     </section>
-
-    <section class="card jobs-card">
-      <div class="card-head"><h2>최근 작업</h2><span class="chip" id="jobsCount">0</span></div>
-      <div class="jobs-legend" id="jobsLegend">
-        <span class="tipped" tabindex="0">상태<span class="info-tip" role="tooltip"><span>분석이 어디까지 왔는지: 대기, 진행 중(%), 완료, 실패</span></span></span>
-        <span class="tipped" tabindex="0">프레임<span class="info-tip" role="tooltip"><span>분석한 영상 프레임 수. 1초가 약 30프레임이라, 18,000f는 10분쯤입니다.</span></span></span>
-        <span class="tipped" tabindex="0">코트 락<span class="info-tip" role="tooltip"><span>코트 위치를 얼마나 확신하는지, 영상 전체의 평균입니다. 60% 초과면 양호합니다.</span></span></span>
-        <span class="legend-end"></span>
-      </div>
-      <div class="jobs-list" id="jobsList"></div>
-    </section>
   </main>
+  <footer class="page-foot">
+  </footer>
+
+  <dialog id="askNew" class="rules-sheet form-sheet" aria-labelledby="askTitle">
+    <form id="askForm" novalidate>
+      <h2 id="askTitle">영상 요청</h2>
+      <label class="field"><span>YouTube 링크</span><input id="askLink" type="text" inputmode="url" maxlength="300" autocomplete="off" placeholder="https://youtu.be/..." /></label>
+      <div class="form-two">
+        <label class="field"><span>시작 시간 (선택)</span><input id="askStart" type="text" maxlength="8" placeholder="0:00:00" /></label>
+        <label class="field"><span>종료 시간 (선택)</span><input id="askEnd" type="text" maxlength="8" placeholder="0:00:00" /></label>
+      </div>
+      <p class="hint">한 영상에 여러 경기가 있으면 시작 시간과 종료 시간을 입력해 주세요. 요청은 최대 3개까지 할 수 있습니다.</p>
+      <p class="hint problem" id="askSaid" role="alert"></p>
+      <div class="form-acts"><button class="btn primary" type="submit">요청</button><button class="btn" type="button" data-close>취소</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="rulesSheet" class="rules-sheet" aria-labelledby="rulesTitle">
+    <div class="card-head"><h2 id="rulesTitle">FIBA 규칙</h2><button class="btn ghost small" data-close type="button">닫기</button></div>
+    <p class="hint">이 앱이 기록할 때 따르는 규칙</p>
+    <div data-rules></div>
+  </dialog>
+
+  <dialog id="namesSheet" class="rules-sheet" aria-labelledby="namesTitle">
+    <form id="namesForm">
+      <div class="card-head"><h2 id="namesTitle">선수 수정</h2></div>
+        <div class="team-names">
+          <label class="field"><span id="homeShirt">Home</span><input type="text" id="homeName" maxlength="40" placeholder="팀 이름 입력" /></label>
+          <label class="field"><span id="awayShirt">Away</span><input type="text" id="awayName" maxlength="40" placeholder="팀 이름 입력" /></label>
+        </div>
+        <div class="names-sides" id="namesRows"></div>
+      <p class="hint" id="namesNote">선수 이름은 이 브라우저에만 저장됩니다. 다른 사람에게 보이지 않고 어디에도 보내지 않습니다.</p>
+      <div class="row tight names-acts"><button class="btn primary" type="submit">저장</button><button class="btn" data-close type="button">취소</button></div>
+    </form>
+  </dialog>
 
   <div class="toast-wrap" id="toastWrap"></div>
-  <script src="js/app.js?v=20261229f" type="module"></script>
+  <script src="js/app.js?v=20261231x" type="module"></script>
+  <script src="js/time_wheel.js?v=20261231x" type="module"></script>
+  <script src="js/court_view.js?v=20261231x" type="module"></script>
 </body>
 </html>

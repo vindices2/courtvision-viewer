@@ -204,7 +204,7 @@
     const { game, known, key } = await naming(id), track = (await contents).counted[id].tracks.find((each) => String(each.track_id) === target);
     if (!track) throw new Error("not found");
     known[key(track)] = name.trim().slice(0, 60) || undefined;
-    try { localStorage.setItem(`cv-names-${game}`, JSON.stringify(known)); } catch (_) { throw new Error("이 브라우저는 이름을 저장하지 못합니다"); }
+    try { localStorage.setItem(`cv-names-${game}`, JSON.stringify(known)); } catch (_) { throw new Error("이 브라우저에서는 이름을 저장할 수 없습니다"); }
     memory = new Map();
     return { name };
   }
@@ -399,6 +399,7 @@
       if (now !== PLAYING && now !== PAUSED && now !== BUFFERING && now !== ENDED) return;
       if (now !== PLAYING && before === PLAYING && !this.asked) this.at = this.toQuarter(this.player.getCurrentTime()).time;
       this.state = now;
+      if ((now === PLAYING) !== (before === PLAYING)) this.tell(now === PLAYING ? "play" : "pause");
       if (now === PLAYING) {
         this.started = true;
         this.raw = { time: this.player.getCurrentTime(), seen: performance.now() };
@@ -450,8 +451,15 @@
     return `#${to}`;
   };
 
-  const STAGES = { group: "예선", regular: "정규 경기", quarter: "8강", semi: "준결승", third: "3·4위전", final: "결승" };
-  const stageOf = (game) => (STAGES[game.stage] ? ` <span class="chip stage">${STAGES[game.stage]}</span>` : "");
+  const STAGES = { group: "조별 예선", regular: "정규 시즌", quarter: "8강", semi: "준결승", third: "3·4위전", final: "결승" };
+  const cupOf = (game) => String(game.title || "").split(" · ")[0];
+  const dayOf = ({ date }) => {
+    const [, month, day] = String(date || "").match(/^\d{4}-(\d\d)-(\d\d)$/) || [];
+    if (!month) return "";
+    return window.courtLanguage?.() === "en" ? new Date(2000, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `${month}.${day}`;
+  };
+  const about = (game) => [STAGES[game.stage] && `<span>${STAGES[game.stage]}</span>`, dayOf(game) && `<span translate="no">${dayOf(game)}</span>`].filter(Boolean).join(" ");
+  const pair = (game) => (game.teams ? `${escape(game.teams.home)} : ${escape(game.teams.away)}` : escape(cupOf(game)));
 
   async function showGames() {
     const all = await contents, { clips } = all, home = !opened;
@@ -462,30 +470,35 @@
     filter.classList.toggle("hidden", !home || !teams.length);
     filter.innerHTML = ["", ...teams].map((name) => `<button type="button" class="seg${name === team ? " active" : ""}" data-team="${escape(name)}" aria-pressed="${name === team}"${name ? " translate=\"no\"" : ""}>${escape(name) || "전체"}</button>`).join("");
     const games = !home ? [gameOf(all, opened)] : team ? all.games.filter((game) => teamsOf(game).includes(team)) : all.games;
-    const button = (id, label, points, names) => `<button type="button" ${points && names ? `title="${escape(`${names.home} ${points[0]} : ${points[1]} ${names.away}`)}"` : ""} class="btn ghost small${id === opened ? " active" : ""}" data-go="${id}"
-        aria-pressed="${id === opened}"><span>${label}</span>${points ? ` <small>${points[0]} : ${points[1]}</small>` : ""}</button>`;
+    const button = (id, label, points) => `<button type="button" class="btn" data-go="${id}"${id === opened ? ' aria-current="page"' : ""}><span>${label}</span>${
+      points ? `<span class="q-score" translate="no">${points[0]} : ${points[1]}</span>` : ""}</button>`;
     const rows = await Promise.all(games.map(async (game) => {
       const whole = game.id && !clips[game.id] ? await wholeGame(game.id) : null, ids = whole ? quartersOf(game) : [];
       const sum = whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
       if (home) {
+        const first = clips[game.id] || clips[game.quarters.find((quarter) => clips[quarter.id])?.id];
         return `<a class="shared-game" href="${escape(linkTo(game.id || game.quarters.find((quarter) => quarter.id)?.id))}">
-          <div><span><b>${escape(game.title)}</b>${stageOf(game)}</span><small>${escape(game.date || "")}</small></div>
-          <div class="row tight">${sum && game.teams ? `<span class="chip" translate="no">${escape(game.teams.home)} <b>${sum[0]} : ${sum[1]}</b> ${escape(game.teams.away)}</span>` : ""}<span aria-hidden="true">›</span></div></a>`;
+          ${first ? `<img alt="" loading="lazy" src="https://i.ytimg.com/vi/${escape(first.video)}/hqdefault.jpg" />` : ""}
+          <span class="s-line" translate="no"><b>${pair(game)}</b>${sum ? `<b class="q-score">${sum[0]} : ${sum[1]}</b>` : ""}</span>
+          <span class="s-about">${about(game)}</span></a>`;
       }
       return `<div class="shared-game">
-        <div><span><b>${escape(game.title)}</b>${stageOf(game)}</span><small>${escape(game.date || "")}</small></div>
-        <div class="row tight">${game.id ? button(game.id, "경기 전체", sum, game.teams) : ""}${game.quarters.map((quarter) => (quarter.id
-          ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)], game.teams)
-          : `<button type="button" class="btn ghost small" disabled title="아직 분석하지 않았습니다">${quarter.quarter}Q</button>`)).join("")}</div></div>`;
+        <div class="s-name"><b translate="no">${pair(game)}</b><span class="s-about"><span translate="no">${escape(cupOf(game))}</span> ${about(game)}</span></div>
+        <nav class="quarter-nav" aria-label="쿼터">${game.id && whole ? button(game.id, "경기 전체", sum) : ""}${game.quarters.map((quarter) => (quarter.id
+          ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)])
+          : `<button type="button" class="btn" disabled title="아직 분석하지 않았습니다"><span>${quarter.quarter}Q</span></button>`)).join("")}</nav></div>`;
     }));
+    const cups = [...new Set(games.map(cupOf))];
+    const shelf = (cup) => `<section class="shelf"><h2 translate="no">${escape(cup)}</h2><div>${rows.filter((_, at) => cupOf(games[at]) === cup).join("")}</div></section>`;
     if (home !== !opened || (home && team !== (document.querySelector("#gameFilter .active")?.dataset.team ?? ""))) return;  // gone elsewhere meanwhile
-    document.getElementById("sharedList").innerHTML = (home ? "" : `<a class="shared-back" href="${escape(linkTo(null))}">← 경기 목록</a>`) + rows.join("");
+    document.getElementById("sharedList").innerHTML = home ? cups.map(shelf).join("")
+      : `<a class="btn plain shared-back" href="${escape(linkTo(null))}">모든 경기</a>${rows.join("")}`;
   }
 
   /* the corrections of what is open, newest first */
-  const STATE = { open: "검토 전", enough: "승인됨", accept: "반영됨", reject: "반영 안 함", undone: "되돌림", lost: "적용 안 됨" };
-  const ACTION = { merge_prev: "앞 플레이와 합치기", merge_next: "뒤 플레이와 합치기", split: "플레이 나누기", change: "플레이 고치기", delete: "플레이 삭제" };
-  const KIND = { add: "이벤트 추가", patch: "이벤트 수정", remove: "이벤트 삭제", answer: "질문에 답함" };
+  const STATE = { open: "검토 전", enough: "승인됨", accept: "반영됨", reject: "미반영", undone: "되돌림", lost: "적용 불가" };
+  const ACTION = { merge_prev: "앞 플레이와 합치기", merge_next: "뒤 플레이와 합치기", split: "플레이 나누기", change: "플레이 수정", delete: "플레이 삭제" };
+  const KIND = { add: "기록 추가", patch: "기록 수정", remove: "기록 삭제", answer: "질문에 답함" };
   async function showEdits() {
     const box = document.getElementById("sharedEdits"), all = await contents;
     box.classList.toggle("hidden", !log || log.mode === "off" || !opened);
@@ -503,7 +516,7 @@
       for (const edit of edits) {
         if (!Object.hasOwn(KIND, edit.kind) && edit.kind !== "play") continue;
         const did = changes.get(edit.id), say = (event) => words(event, tracks, teams, when);
-        const what = edit.kind === "play" ? (did?.before ? `<span>${when(did.before.start_t)}–${when(did.before.end_t)}</span>` : "")
+        const what = edit.kind === "play" ? (did?.before ? `<span>${when(did.before.start_t)} ~ ${when(did.before.end_t)}</span>` : "")
           : [did?.before?.type === "check" ? "" : did?.before && say(did.before), did?.after.map(say).join(", ")].filter(Boolean).join(" → ");
         rows.push({ ...edit, what, quarter: game.quarters.find((quarter) => quarter.id === id)?.quarter, label: KIND[edit.kind] || ACTION[edit.body?.action] || "", now: skipped.has(edit.id) ? "lost" : edit.state, votes: votes.get(edit.id) });
       }
@@ -572,7 +585,7 @@
     } catch (_) {
       const said = link().get("key") || "";
       document.body.classList.add("locked");
-      list.innerHTML = `<p class="hint">${!said ? "이 페이지는 공유 링크로만 열 수 있습니다." : said.length > 42 ? "이 링크는 더 이상 쓰지 않습니다. 새 링크를 받아 주세요."
+      list.innerHTML = `<p class="hint">${!said ? "이 페이지는 공유 링크로만 열 수 있습니다." : said.length > 42 ? "만료된 링크입니다. 새 링크를 요청해 주세요."
         : "이 링크로는 열 수 없습니다. 링크 전체를 복사했는지 확인하세요."}</p>`;
       return;
     }
@@ -598,6 +611,12 @@
       document.getElementById("brand").href = linkTo(null);
       showGames();
     });
+    const askWords = () => { document.getElementById("askOpen").innerHTML = window.courtLanguage?.() === "en" ? "Request<span>video</span>" : "영상 요청"; };
+    askWords();
+    document.addEventListener("language", () => { askWords(); showGames(); });
+    const sheet = document.getElementById("askNew");
+    document.getElementById("askOpen").addEventListener("click", () => sheet.showModal());
+    sheet.addEventListener("click", ({ target }) => { if (target === sheet || target.closest("[data-close]")) sheet.close(); });
     document.getElementById("sharedMe").addEventListener("click", (event) => {
       const way = event.target.closest("[data-sign]")?.dataset.sign;
       if (way) sign(way);

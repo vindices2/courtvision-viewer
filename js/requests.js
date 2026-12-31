@@ -2,7 +2,7 @@
  * video, the times of the game in it and the account that asks, nothing typed. */
 (() => {
   const MOST = 3;                                // waiting requests of one account
-  const STATE = { open: "승인 대기", queued: "승인됨", working: "분석 중", declined: "거절됨", posted: "올라옴" };
+  const STATE = { open: "승인 대기", queued: "승인됨", working: "분석 중", declined: "거절됨", posted: "게시됨" };
   const escape = (text) => String(text ?? "").replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`);
   const clock = (time) => [Math.floor(time / 3600), Math.floor(time / 60) % 60, time % 60].map((part, at) => (at ? String(part).padStart(2, "0") : part)).join(":");
 
@@ -44,7 +44,7 @@
       Object.assign(this, { log, signIn, contents, rows });
       const box = document.getElementById("sharedAsk");
       box.classList.toggle("hidden", !signIn || !log || log.mode === "off");
-      document.getElementById("askForm").classList.toggle("hidden", log?.mode !== "edit");
+      document.getElementById("askOpen").classList.toggle("hidden", !signIn || log?.mode !== "edit");
       if (document.body.classList.contains("home")) this.draw();
       const count = document.getElementById("sharedAskCount"), waiting = this.waiting().length;
       count.textContent = String(waiting);
@@ -61,11 +61,18 @@
       })?.[0];
     }
 
+    // what is wrong is said in the window: a message on the page would be behind it
+    tell(text) {
+      document.getElementById("askSaid").textContent = text;
+      if (text) this.page.say(text);
+    }
+
     async ask() {
-      const field = (id) => document.getElementById(id), { say } = this.page;
+      const field = (id) => document.getElementById(id), say = (text) => this.tell(text);
+      this.tell("");
       const video = videoOf(field("askLink").value.trim()), start = seconds(field("askStart").value), end = seconds(field("askEnd").value);
       if (!video) return say("YouTube 링크가 아닙니다");
-      if (Number.isNaN(start) || Number.isNaN(end) || (end != null && end <= (start ?? 0))) return say("시작과 끝 시간을 확인하세요");
+      if (Number.isNaN(start) || Number.isNaN(end) || (end != null && end <= (start ?? 0))) return say("시작 시간과 종료 시간을 확인해 주세요");
       if (this.asking) return;                   // pressed twice
       this.asking = true;
       try {
@@ -75,17 +82,18 @@
     }
 
     async send(video, start, end) {
-      const { say } = this.page;
+      const say = (text) => this.tell(text);
       this.rows = this.log.read().requests;      // what is drawn is a moment behind
       if (this.posted({ video, start, end })) return say("이미 이 페이지에 있는 경기입니다");
       const same = (row) => row.video === video && (row.start ?? 0) < (end ?? Infinity) && (start ?? 0) < (row.end ?? Infinity);
       if (this.rows.some((row) => ["open", "queued", "working"].includes(row.state) && same(row))) return say("이미 요청된 경기입니다");
-      if (this.waiting().filter((row) => row.by === this.signIn.uid).length >= MOST) return say("한 사람이 동시에 3개까지 요청할 수 있습니다");
+      if (this.waiting().filter((row) => row.by === this.signIn.uid).length >= MOST) return say("요청은 한 번에 최대 3개까지 할 수 있습니다");
       const title = await this.title(video);
       if (title === null) return say("이 영상은 찾을 수 없거나 공개되지 않았습니다");
       try { await this.log.add({ request: { video, start, end }, who: this.page.who() }); } catch (error) { return say(error.message); }
       document.getElementById("askForm").reset();
-      say({ done: "요청했습니다" });
+      document.getElementById("askNew").close();
+      this.page.say({ done: "요청했습니다" });
     }
 
     // from YouTube itself; null if there is no such video, "" if it could not be asked
@@ -105,7 +113,7 @@
       if (turn !== this.turn) return;
       document.getElementById("sharedAskRows").innerHTML = rows.map((row, at) => {
         const posted = this.posted(row), state = posted ? "posted" : row.state, own = row.by === this.signIn?.uid, place = line.indexOf(row.id) + 1;
-        const times = row.start == null && row.end == null ? "" : `${clock(row.start ?? 0)}–${row.end == null ? "" : clock(row.end)}`;
+        const times = row.start == null && row.end == null ? "" : `${clock(row.start ?? 0)} ~ ${row.end == null ? "" : clock(row.end)}`;
         return `<div class="shared-edit" data-ask-id="${row.id}">
           <div class="ask-video"><img alt="" loading="lazy" src="https://i.ytimg.com/vi/${row.video}/mqdefault.jpg" />
             <div><a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${row.video}&t=${row.start || 0}s" translate="no">${escape(titles[at] || row.video)}</a>

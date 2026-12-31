@@ -182,7 +182,7 @@
       try {
         await this.ask(path, v ? { method: "PUT", body: JSON.stringify({ v, at: { ".sv": "timestamp" } }) } : { method: "DELETE" }, token);
       } catch (error) {
-        throw new Error([400, 401, 403].includes(error.status) ? "이 수정은 승인할 수 없습니다" : "연결되지 않았습니다. 잠시 후 다시 해보세요");
+        throw new Error([400, 401, 403].includes(error.status) ? "이 수정은 승인할 수 없습니다" : "연결할 수 없습니다. 잠시 후 다시 시도해 주세요");
       }
       await this.takeAll({ [id]: await this.ask(`rooms/${this.room}/${id}`) });
     }
