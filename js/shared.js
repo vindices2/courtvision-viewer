@@ -521,7 +521,11 @@
     };
     if (home !== !opened || (home && (team !== (filter.querySelector("[data-team].active")?.dataset.team ?? "") || year !== (filter.querySelector("[data-year].active")?.dataset.year ?? "")))) return;  // gone elsewhere meanwhile
     document.getElementById("sharedList").innerHTML = home ? [...new Set(games.map(shelfOf))].map(shelf).join("") : rows.join("");
-    document.getElementById("allGames").href = linkTo(null);
+    // all games: without the team or the year that was chosen
+    const every = link(), way = document.getElementById("allGames");
+    for (const key of ["open", "team", "year"]) every.delete(key);
+    way.href = `#${every}`;
+    if (home) way.setAttribute("aria-current", "page"); else way.removeAttribute("aria-current");
   }
 
   /* the corrections of what is open, newest first */
@@ -648,7 +652,15 @@
       const { kind } = target.dataset;
       choose(kind, target.value);
     });
-    const askWords = () => { document.getElementById("askOpen").innerHTML = window.courtLanguage?.() === "en" ? "Request<span>video</span>" : "영상 요청"; };
+    document.getElementById("allGames").addEventListener("click", (event) => {
+      if (!document.body.classList.contains("home")) return;     // from a game: an ordinary link
+      event.preventDefault();
+      history.replaceState(null, "", event.currentTarget.hash);
+      document.getElementById("brand").href = linkTo(null);
+      showGames();
+      scrollTo({ top: 0, behavior: "smooth" });
+    });
+    const askWords = () => { document.getElementById("askOpen").innerHTML = window.courtLanguage?.() === "en" ? "Request video" : "영상 요청"; };
     askWords();
     document.addEventListener("language", () => { askWords(); showGames(); });
     const sheet = document.getElementById("askNew");

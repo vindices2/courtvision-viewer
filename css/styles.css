@@ -944,3 +944,5 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
 }
 /* the year below the day (home.js listDay) */
 .g-day small { display: block; padding-left: 17px; font-size: 12px; } .g-inside .g-day small { padding-left: 0; }
+/* ENG / KOR: the present language in bold */
+#langBtn { gap: 4px; white-space: nowrap; color: var(--muted); font-weight: 400; } #langBtn .now { color: var(--text); font-weight: 700; }

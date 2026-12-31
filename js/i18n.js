@@ -736,9 +736,11 @@
   function button() {
     const btn = document.getElementById("langBtn");
     if (!btn) return;
-    btn.textContent = lang === "en" ? "한국어" : "English";
+    // both languages, the present one in bold (styles.css)
+    btn.innerHTML = [["en", "ENG"], ["ko", "KOR"]].map(([code, name]) => `<span${code === lang ? ' class="now"' : ""}>${name}</span>`).join(" / ");
     btn.lang = lang === "en" ? "ko" : "en";
     btn.title = lang === "en" ? "한국어로 보기" : "Show in English";
+    btn.setAttribute("aria-label", `ENG / KOR, ${btn.title}`);
   }
   function setLang(next) {
     lang = next;
