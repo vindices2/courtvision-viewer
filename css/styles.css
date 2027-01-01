@@ -1052,3 +1052,8 @@ button.five { cursor: pointer; text-decoration: underline; text-decoration-color
   /* a play being edited needs the room of the video */
   #tabReview:has(#eventForm:not(.hidden)) .video-card { position: static; }
 }
+/* players' names on the public page (names.js): a quiet field beside the number */
+input.name-field[type] { width: 130px; min-height: 26px; margin-left: 8px; padding: 2px 6px; border-color: transparent; border-radius: 6px; background: none; font-size: 14px; } input.name-field[type]:is(:hover, :focus) { border-color: var(--line); background: var(--panel-2); }
+.shared #stats-shots .name .five { min-width: 58px; } .names-tools { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
+.five .worn { min-width: 0; }
+@media (max-width: 700px) { input.name-field[type] { width: 92px; min-height: 34px; margin-left: 2px; padding: 2px 4px; font-size: 16px; } .shared #stats-shots .name .five { min-width: 50px; } .shared #stats-shots .name { white-space: nowrap; } }

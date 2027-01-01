@@ -68,7 +68,7 @@ const ABOUT_SHARED = (place) => [
   T("코트 위 5명: 영상에서 읽은 등번호로 정합니다. 번호를 잘못 읽었으면 결과가 달라집니다.", "Who is on court comes from the shirt numbers read in the video. A wrongly read number changes the result."),
   T("함께 뛴 시간: 점수판의 경기 시계로 잰 시간이며, 시계가 멈춘 동안은 빠집니다.", "Time together: measured with the game clock on the scoreboard, without stoppages."),
   T("득점과 공격권: 득점은 들어간 순간, 공격권은 끝나는 순간 코트에 있던 5명에게 기록됩니다.", "Points count for the five on court when they are scored, a possession for the five on court when it ends."),
-  ...(place === "all" ? [T("선수: 경기마다 번호가 바뀐 선수는 입은 번호를 모두 보여 줍니다.", "Players who wore several numbers are shown with all of them.")] : []),
+  ...(place === "all" ? [T("선수: 경기마다 번호가 바뀐 선수는 입은 번호를 모두 보여 줍니다. 굵은 번호는 가장 많은 쿼터에서 입은 번호입니다.", "Players who wore several numbers are shown with all of them. The bold one was worn in the most quarters.")] : []),
   T("페이지를 올린 뒤에 한 수정은 아직 반영되지 않습니다.", "Corrections made since this page was published are not included yet.")];
 const ABOUT = (place) => (SHARED ? ABOUT_SHARED(place) : [
   T("코트 위 5명: 쿼터 전체를 보고, 영상에 보인 등번호와 가장 잘 맞는 5명을 찾습니다. 선수가 잠시 화면 밖에 있는 것은 교체로 보지 않습니다.",
@@ -139,7 +139,7 @@ function drawBox(place) {
 /* The players of a row on the first page: names, since numbers change from game to game. */
 function peopleOf(players) {
   const other = players.find((player) => !player.name)?.against;
-  return `<span class="people">${players.map(({ name, worn }) => `<span title="${worn.map((number) => `#${number}`).join(", ")}">${name ? safe(name) : `#${worn[0]}`}</span>`).join(" ")}${
+  return `<span class="people">${players.map((player) => `<span title="${window.localNames.worn(player)}">${window.localNames.html(player)}</span>`).join(" ")}${
     other ? ` <small>vs ${safe(other)}</small>` : ""}</span>`;
 }
 
@@ -157,7 +157,7 @@ function drawAll() {
   const box = $("#stats-fives"), one = shown.all;
   if (!one) { box.innerHTML = ""; return; }
   const rows = one.fives.map((row) => ({ ...row, team: "all", numbers: row.players, people: peopleOf(row.players.map((key) => one.players[key])) }));
-  if (SHARED) return fill(box, "all", `${table("all", [{ id: one.name, title: one.name, rows }], {})}${note(rows)}<p class="hint">${T("조합을 누르면 계산 과정과 경기가 보입니다. 제목을 누르면 정렬됩니다.", "Select a group to see its games and how its numbers were worked out, or a heading to sort.")}</p>`);
+  if (SHARED) return fill(box, "all", `${table("all", [{ id: one.name, title: one.name, rows }], {})}${note(rows)}<p class="hint">${T("조합을 누르면 계산 과정과 경기가 보입니다. 제목을 누르면 정렬됩니다.", "Select a group to see its games and how its numbers were worked out, or a heading to sort.")} ${T("선수 이름은 슛 위치에서 번호 옆에 입력할 수 있습니다.", "Player names can be typed beside the numbers under Shot profiles.")}</p>`);
   const note100 = T("공격권 100회당 득점입니다. 득점 ÷ 공격권 × 100으로 계산합니다.", "Points scored per 100 possessions: points ÷ possessions × 100.");
   const facts = one.styles.defences, label = DEFENCE();
   const verdict = !facts.enough ? T(`두 수비 모두 공격권이 ${ENOUGH_BALLS}회는 되어야 비교할 수 있습니다.`, `At least ${ENOUGH_BALLS} possessions against each defense are needed to compare.`)

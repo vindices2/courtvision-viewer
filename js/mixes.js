@@ -42,32 +42,43 @@ function court(row) {
     <path class="line" d="M0 ${DEEP}V0H15V${DEEP}M5.05 0V5.8H9.95V0M5.7 5.8A1.8 1.8 0 0 0 9.3 5.8M6.6 1.2H8.4M6.25 1.575A1.25 1.25 0 0 0 8.75 1.575${ARC}"/><circle class="line" cx="7.5" cy="1.575" r=".225"/>${dots}</svg>`;
 }
 
+/* The public page: quarters whose shots have wrong places, one line for a game. */
+function leftOut() {
+  const games = new Map();
+  for (const { date, against, quarter } of team?.left_out || []) { const name = `${dayOf(date)} vs ${safe(against)}`; games.set(name, [...(games.get(name) || []), quarter]); }
+  return [...games].map(([name, quarters]) => { const which = quarters.sort().map((quarter) => `${quarter}Q`).join(", ");
+    return `<p class="hint">${T(`${name}, ${which}의 슛은 위치가 정확하지 않아 뺐습니다.`, `Shots from ${name}, ${which} are left out because their places are not right.`)}</p>`; }).join("");
+}
+
 function panel(row, title) {
   const word = WORD(), total = all(row), missing = total - row.spots.length;
   const most = ZONES.reduce((best, zone) => (row[zone][0] > row[best][0] ? zone : best));
   const why = row.style === undefined ? "" : !row.style ? T(`슛이 ${total}개라 아직 유형을 정하지 않습니다. 20개부터 정합니다.`, `Only ${total} ${total === 1 ? "shot" : "shots"}, so no style yet. 20 are needed.`)
     : row.style === "mixed" ? T("절반이 넘는 곳이 없어 혼합입니다.", "No place has the larger half of the shots, so the style is mixed.")
       : T(`${word[most]} 비율이 절반 이상이라 유형은 ${word[row.style]}입니다.`, `At least half are from ${{ key: "the key", mid: "mid-range", three: "three" }[most]}, so the style is ${word[row.style]}.`);
-  return `<div class="shot-panel"><h3 translate="no">${safe(title)}</h3>${court(row)}
+  return `<div class="shot-panel"><h3 translate="no">${title}</h3>${court(row)}
     <p class="shot-legend"><span><i class="dot"></i>${T("성공", "Made")}</span><span><i class="dot miss"></i>${T("실패", "Missed")}</span><span>${T("점을 누르면 영상이 열립니다", "Select a dot to watch the shot")}</span>${row.spots.some((spot) => !spot[5]) ? `<span>${T("흐린 점: 이 페이지에 영상이 없는 경기", "Faint dots: games without a video on this page")}</span>` : ""}</p>
     <table class="shot-sums"><thead><tr><th></th><th>${T("비율", "Share of shots")}</th><th>${T("성공률", "Made")}</th></tr></thead><tbody>${ZONES.map((zone) => { const [taken, made] = row[zone];
       return `<tr><th><i class="swatch ${zone}"></i>${word[zone]}</th><td>${taken ? `${taken} ÷ ${total} = ${percent(taken, total)}` : "-"}</td><td>${taken ? `${made} ÷ ${taken} = ${percent(made, taken)}` : "-"}</td></tr>`; }).join("")}</tbody></table>
-    ${why ? `<p class="hint">${why}</p>` : ""}${missing ? `<p class="hint">${T(`위치를 모르는 슛 ${missing}개는 그림에 없습니다.`, `${missing} ${missing === 1 ? "shot has" : "shots have"} no known place and ${missing === 1 ? "is" : "are"} not drawn.`)}</p>` : ""}${(team?.left_out || []).map((one) => `<p class="hint">${T(`${dayOf(one.date)} vs ${safe(one.against)}, ${one.quarter}Q의 슛은 위치가 정확하지 않아 뺐습니다.`, `Shots from ${dayOf(one.date)} vs ${safe(one.against)}, ${one.quarter}Q are left out because their places are not right.`)}</p>`).join("")}</div>`;
+    ${why ? `<p class="hint">${why}</p>` : ""}${missing ? `<p class="hint">${T(`위치를 모르는 슛 ${missing}개는 그림에 없습니다.`, `${missing} ${missing === 1 ? "shot has" : "shots have"} no known place and ${missing === 1 ? "is" : "are"} not drawn.`)}</p>` : ""}${leftOut()}</div>`;
 }
 
+const headOf = (key) => { const one = team.players[key]; return SHARED ? `${window.localNames.numbers(one)}${one.called ? ` ${safe(one.called)}` : ""}` : window.localNames.html(one); };
+document.addEventListener("names-changed", ({ detail }) => { const title = shotBox.querySelector(".shot-panel h3"); if (detail.typed && chosen && title) title.innerHTML = headOf(chosen); });
 function drawShots() {
-  const rows = team?.styles.players || [];
+  const rows = [...(team?.styles.players || [])], has = new Set(rows.map((row) => row.player));
+  if (SHARED && team) for (const key of Object.keys(team.players)) if (!has.has(key)) rows.push({ player: key, key: [0, 0], mid: [0, 0], three: [0, 0], spots: [] });   // can be named too
   if (!rows.length) { shotBox.innerHTML = team ? `<p class="hint">${T("아직 기록된 슛이 없습니다.", "No shots yet.")}</p>` : ""; return; }
   const word = WORD(), whole = { player: "", spots: rows.flatMap((row) => row.spots) };
   for (const zone of ZONES) whole[zone] = [0, 1].map((at) => rows.reduce((sum, row) => sum + row[zone][at], 0));
   const now = rows.find((row) => row.player === chosen) || whole;
-  const title = (row) => (row === whole ? T("팀 전체", "Whole team") : nameOf(row.player));
-  const line = (row) => `<tr data-shooter="${safe(row.player)}"${row === now ? ' class="chosen"' : ""}><td class="name"><button class="five" type="button" aria-pressed="${row === now}"${row === whole ? "" : ' translate="no"'}>${safe(title(row))}</button></td><td>${all(row)}</td>${
+  const title = (row) => (row === whole ? T("팀 전체", "Whole team") : headOf(row.player));
+  const line = (row) => `<tr data-shooter="${safe(row.player)}"${row === now ? ' class="chosen"' : ""}><td class="name"><button class="five" type="button" aria-pressed="${row === now}"${row === whole ? "" : ' translate="no"'}>${row !== whole && SHARED ? window.localNames.numbers(team.players[row.player]) : title(row)}</button>${row !== whole && SHARED ? window.localNames.field(row.player, team.players[row.player]) : ""}</td><td>${all(row)}</td>${
     ZONES.map((zone) => `<td>${row[zone][0] ? `${Math.round(share(row, zone))}%` : "-"}</td>`).join("")}<td class="mix-cell"><span class="shot-mix" aria-hidden="true">${ZONES.map((zone) => (row[zone][0] ? `<i class="${zone}" style="flex:${row[zone][0]}"></i>` : "")).join("")}</span></td>${SHARED ? "" : `<td>${row === whole ? "" : row.style ? word[row.style] : "-"}</td>`}</tr>`;
   const head = COLUMNS().filter(([key]) => !SHARED || key !== "style").map(([key, label, tip]) => `${key === "style" ? `<th class="mix-cell"></th>` : ""}<th${ariaSort(key, sort)}>${ZONES.includes(key) ? `<i class="swatch ${key}"></i>` : ""}${term(label, tip, key, sort)}</th>`).join("");
   shotBox.innerHTML = `<div class="shot-cols"><div><div class="table-scroll"><table class="stat-table fives-table"><tbody><tr class="team-head"><th class="name"${ariaSort("name", sort)}>${term(T("선수", "Player"), T("누르면 이름순으로 정렬합니다.", "Sorts by name."), "name", sort)}</th>${head}${SHARED ? `<th class="mix-cell"></th>` : ""}</tr>${
     line(whole)}${inOrder(rows).map(line).join("")}</tbody></table></div>
-    <p class="hint">${T("선수를 누르면 슛 위치가 보입니다. 제목을 누르면 정렬됩니다. 슛이 20개 미만인 선수는 항상 아래에 둡니다.", "Select a player to see the shots, or a heading to sort. Players with under 20 shots always stay below.")}</p></div>${panel(now, title(now))}</div>`;
+    <p class="hint">${T("선수를 누르면 슛 위치가 보입니다. 제목을 누르면 정렬됩니다. 슛이 20개 미만인 선수는 항상 아래에 둡니다.", "Select a player to see the shots, or a heading to sort. Players with under 20 shots always stay below.")}</p>${SHARED ? window.localNames.tools() : ""}</div>${panel(now, title(now))}</div>`;
 }
 
 /* The small player of the box score: the shots stay open beside it. */
@@ -86,6 +97,7 @@ shotBox.addEventListener("keydown", (event) => {
 shotBox.addEventListener("click", ({ target }) => {
   const shot = target.closest("[data-shot]");
   if (shot) return watchShot(shot);
+  if (target.closest(".name-field")) return;      // typing a name does not choose the row
   const head = target.closest("[data-sort]"), row = target.closest("[data-shooter]");
   if (head) { sort = nextSort(sort, head.dataset.sort, ["name"]); drawShots(); shotBox.querySelector(`[data-sort="${sort.key}"]`).focus({ preventScroll: true }); }
   if (row) {

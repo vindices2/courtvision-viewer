@@ -5,8 +5,8 @@ const $ = (selector) => document.querySelector(selector);
 const { api, escapeHtml: safe } = window.courtWords;
 const T = (korean, english) => (window.courtLanguage() === "en" ? english : korean);
 const body = document.body, SHARED = body.classList.contains("shared");   // the public page: counted values only
-const TABS = SHARED ? ["fives", "shots"] : ["fives", "shots", "mixes", "try"];
-let teams = null, tab = "fives", jobsSeen = "", stale = true, asking = false;
+const TABS = SHARED ? ["shots", "fives"] : ["shots", "fives", "mixes", "try"];
+let teams = null, tab = "shots", jobsSeen = "", stale = true, asking = false;
 let team = localStorage.getItem("cv-fives-team") || "LM";
 
 const signed = (value) => (value > 0 ? `+${value}` : String(value));
@@ -62,13 +62,14 @@ const addressOf = (name) => {
 };
 
 function draw() {
+  if (teams) window.localNames.apply(teams);
   const one = teams?.find((each) => each.name === team) || teams?.[0];
   const label = { fives: T("5인 조합", "Lineups"), shots: T("슛 위치", "Shot profiles"), mixes: T("유형 조합", "Style mixes"), try: T("시도해 볼 조합", "Groups to try") };
   const held = document.activeElement?.closest?.("#statsHead") ? document.activeElement.id : "";
   $("#statsHead").innerHTML = `<h2>${T("팀 기록", "Team stats")}</h2>${!teams ? `<p class="hint">${T("불러오는 중…", "Loading…")}</p>`
     : !one ? `<p class="hint">${T("아직 분석한 경기가 없습니다.", "No game has been analysed yet.")}</p>` : `<div class="g-tools"><div class="g-sort"><label for="statsTeam">${T("팀", "Team")}</label>
       <select id="statsTeam" translate="no">${teams.map((each) => `<option${each === one ? " selected" : ""}>${safe(each.name)}</option>`).join("")}</select></div>
-      <span class="hint">${T(`${one.games}경기, ${one.quarters}개 쿼터`, `${one.games} ${one.games === 1 ? "game" : "games"}, ${one.quarters} ${one.quarters === 1 ? "quarter" : "quarters"}`)}</span></div>
+      <span class="hint">${T(`${one.games}경기, ${one.quarters}개 쿼터`, `${one.games} ${one.games === 1 ? "game" : "games"}, ${one.quarters} ${one.quarters === 1 ? "quarter" : "quarters"}`)}</span>${window.localNames.button()}</div>
     <div class="tabs segmented" role="tablist">${TABS.map((name) => `<button class="tab${name === tab ? " active" : ""}" type="button" role="tab" id="statsTab-${name}" aria-selected="${name === tab}" data-stats="${name}">${label[name]}</button>`).join("")}</div>`}`;
   hideTip();
   for (const name of TABS) $(`#stats-${name}`).hidden = name !== tab || !one;
@@ -105,6 +106,7 @@ document.addEventListener("job-opened", () => { stale = true; close(true); });  
 document.addEventListener("at-home", () => { if (isOpen()) close(); });
 document.addEventListener("box-shown", () => { stale = true; });
 document.addEventListener("language", () => { if (isOpen()) draw(); });
+document.addEventListener("names-changed", ({ detail }) => { if (detail.typed) window.localNames.apply(teams || []); else if (isOpen()) draw(); });
 document.addEventListener("jobs", ({ detail }) => {
   const now = detail.map((job) => [job.id, job.status, job.finished_at, job.title].join()).join(";");
   if (now !== jobsSeen) stale = true;

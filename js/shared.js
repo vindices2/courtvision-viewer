@@ -200,12 +200,14 @@
     return (await counted(id)).events.find((event) => [made, target].includes(event.id)) || {};
   }
 
+  document.addEventListener("names-changed", () => { memory = new Map(); });     // names.js
   async function typeName(id, target, name) {
     const { game, known, key } = await naming(id), track = (await contents).counted[id].tracks.find((each) => String(each.track_id) === target);
     if (!track) throw new Error("not found");
     known[key(track)] = name.trim().slice(0, 60) || undefined;
     try { localStorage.setItem(`cv-names-${game}`, JSON.stringify(known)); } catch (_) { throw new Error("이 브라우저에서는 이름을 저장할 수 없습니다"); }
     memory = new Map();
+    document.dispatchEvent(new CustomEvent("name-typed", { detail: { game, shirt: key(track), name } }));
     return { name };
   }
 
