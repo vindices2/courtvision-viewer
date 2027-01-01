@@ -33,10 +33,11 @@ function inOrder(rows) {
 const DEEP = 11.4, ARC = "M0.9 0V2.99A6.75 6.75 0 0 0 14.1 2.99V0";
 function court(row) {
   const word = WORD();
+  const day = (date) => (date ? T(dayOf(date), new Date(`${date}T00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })) : dayOf(date));
   const said = ([, , zone, made, , quarter]) => { const game = team.played[quarter];
-    return `${word[zone]}, ${made ? T("성공", "made") : T("실패", "missed")}${game ? `. ${dayOf(game.date)} vs ${game.against}, ${game.quarter}Q` : ""}`; };
+    return `${word[zone]}, ${made ? T("성공", "made") : T("실패", "missed")}${game ? `\n${day(game.date)} vs ${game.against}, ${game.quarter}Q` : ""}`; };
   const dots = row.spots.map((spot) => { const [deep, across, zone, made, at, quarter] = spot, watch = quarter && at != null, place = `cx="${across}" cy="${Math.min(deep, DEEP - 0.3)}"`;
-    return `<g class="shot${watch ? ` watch${`${quarter} ${at}` === playing ? " playing" : ""}` : " unseen"}" data-tip="${safe(`${said(spot)}${watch ? T(". 누르면 영상이 열립니다", ". Select to watch") : T(". 이 경기 영상은 여기에 없습니다", ". The video of this game is not here")}`)}"${watch ? ` data-shot="${safe(quarter)}" data-at="${at}" role="button" tabindex="0" aria-label="${safe(said(spot))}"` : ""}>${watch ? `<circle class="reach" ${place} r=".36"/>` : ""}<circle class="${zone}${made ? "" : " miss"}" ${place} r=".19"/></g>`; }).join("");
+    return `<g class="shot${watch ? ` watch${`${quarter} ${at}` === playing ? " playing" : ""}` : " unseen"}" data-tip="${safe(said(spot))}"${watch ? ` data-shot="${safe(quarter)}" data-at="${at}" role="button" tabindex="0" aria-label="${safe(said(spot))}"` : ""}>${watch ? `<circle class="reach" ${place} r=".36"/>` : ""}<circle class="${zone}${made ? "" : " miss"}" ${place} r=".19"/></g>`; }).join("");
   return `<svg class="shot-court" viewBox="-.1 -.1 15.2 ${DEEP + 0.1}" role="img" aria-label="${T("슛 위치", "Where the shots were taken")}">
     <rect class="zone three" width="15" height="${DEEP}"/><path class="zone floor" d="${ARC}Z"/><path class="zone mid" d="${ARC}Z"/><path class="zone floor" d="M5.05 0H9.95V5.8H5.05Z"/><path class="zone key" d="M5.05 0H9.95V5.8H5.05Z"/>
     <path class="line" d="M0 ${DEEP}V0H15V${DEEP}M5.05 0V5.8H9.95V0M5.7 5.8A1.8 1.8 0 0 0 9.3 5.8M6.6 1.2H8.4M6.25 1.575A1.25 1.25 0 0 0 8.75 1.575${ARC}"/><circle class="line" cx="7.5" cy="1.575" r=".225"/>${dots}</svg>`;
@@ -57,13 +58,13 @@ function panel(row, title) {
     : row.style === "mixed" ? T("절반이 넘는 곳이 없어 혼합입니다.", "No place has the larger half of the shots, so the style is mixed.")
       : T(`${word[most]} 비율이 절반 이상이라 유형은 ${word[row.style]}입니다.`, `At least half are from ${{ key: "the key", mid: "mid-range", three: "three" }[most]}, so the style is ${word[row.style]}.`);
   return `<div class="shot-panel"><h3 translate="no">${title}</h3>${court(row)}
-    <p class="shot-legend"><span><i class="dot"></i>${T("성공", "Made")}</span><span><i class="dot miss"></i>${T("실패", "Missed")}</span><span>${T("점을 누르면 영상이 열립니다", "Select a dot to watch the shot")}</span>${row.spots.some((spot) => !spot[5]) ? `<span>${T("흐린 점: 이 페이지에 영상이 없는 경기", "Faint dots: games without a video on this page")}</span>` : ""}</p>
+    <p class="shot-legend"><span><i class="dot"></i>${T("성공", "Made")}</span><span><i class="dot miss"></i>${T("실패", "Missed")}</span><span>${T("점을 누르면 영상이 열립니다", "Select a dot to watch the shot")}</span>${row.spots.some((spot) => spot[4] == null) ? `<span>${T("흐린 점: 이 페이지에 영상이 없는 경기", "Faint dots: games without a video on this page")}</span>` : ""}</p>
     <table class="shot-sums"><thead><tr><th></th><th>${T("비율", "Share of shots")}</th><th>${T("성공률", "Made")}</th></tr></thead><tbody>${ZONES.map((zone) => { const [taken, made] = row[zone];
       return `<tr><th><i class="swatch ${zone}"></i>${word[zone]}</th><td>${taken ? `${taken} ÷ ${total} = ${percent(taken, total)}` : "-"}</td><td>${taken ? `${made} ÷ ${taken} = ${percent(made, taken)}` : "-"}</td></tr>`; }).join("")}</tbody></table>
     ${why ? `<p class="hint">${why}</p>` : ""}${missing ? `<p class="hint">${T(`위치를 모르는 슛 ${missing}개는 그림에 없습니다.`, `${missing} ${missing === 1 ? "shot has" : "shots have"} no known place and ${missing === 1 ? "is" : "are"} not drawn.`)}</p>` : ""}${leftOut()}</div>`;
 }
 
-const headOf = (key) => { const one = team.players[key]; return SHARED ? `${window.localNames.numbers(one)}${one.called ? ` ${safe(one.called)}` : ""}` : window.localNames.html(one); };
+const headOf = (key) => { const one = team.players[key]; const name = SHARED ? one.called : one.name; return `${window.localNames.numbers(one)}${name ? ` ${safe(name)}` : ""}`; };
 document.addEventListener("names-changed", ({ detail }) => { const title = shotBox.querySelector(".shot-panel h3"); if (detail.typed && chosen && title) title.innerHTML = headOf(chosen); });
 function drawShots() {
   const rows = [...(team?.styles.players || [])], has = new Set(rows.map((row) => row.player));
@@ -86,7 +87,7 @@ let playing = "";                                // the shot in the player: quar
 const markPlaying = () => shotBox.querySelectorAll("[data-shot]").forEach((shot) => shot.classList.toggle("playing", `${shot.dataset.shot} ${shot.dataset.at}` === playing));
 function watchShot(shot) {
   playing = `${shot.dataset.shot} ${shot.dataset.at}`;
-  watchGame(shot.dataset.shot, Number(shot.dataset.at), shot.getAttribute("aria-label"));
+  watchGame(shot.dataset.shot, Number(shot.dataset.at), shot.dataset.tip.replace("\n", ". "));
   markPlaying();
 }
 document.addEventListener("player-closed", () => { playing = ""; markPlaying(); });
@@ -139,7 +140,7 @@ function drawMixes() {
   const held = document.activeElement?.closest?.("#stats-mixes") ? document.activeElement.id : "";
   const option = (value, label, now) => `<option value="${safe(value)}"${value === now ? " selected" : ""}>${safe(label)}</option>`;
   mixBox.innerHTML = `<div class="g-tools"><div class="g-sort"><label for="stylesBy">${T("구분", "Compare")}</label><select id="stylesBy">${option("inside", T("골밑 선수 수", "Number of inside players"), by)}${option("full", T("모든 유형", "All styles"), by)}</select></div>
-      <div class="g-sort"><label for="stylesWith">${T("함께 뛴 선수", "With")}</label><select id="stylesWith" translate="no">${Object.keys(kinds).map((key) => option(key, key ? nameOf(key) : T("전체", "Anyone"), player)).join("")}</select></div></div>${mixTable(kinds[player])}`;
+      <div class="g-sort"><label for="stylesWith">${T("함께 뛴 선수", "With")}</label><select id="stylesWith" translate="no">${Object.keys(kinds).map((key) => option(key, key ? window.localNames.text(team.players[key]) : T("전체", "Anyone"), player)).join("")}</select></div></div>${mixTable(kinds[player])}`;
   if (held) document.getElementById(held)?.focus({ preventScroll: true });
 }
 

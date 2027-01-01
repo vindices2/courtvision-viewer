@@ -40,14 +40,16 @@ function trying(work, typed = false) {
 /* The number worn in the most quarters is bold; with as many of another, the later one. */
 function numbers(player) {
   const { worn, quarters = [] } = player, label = labelOf(player);
-  if (worn.length < 2 || !quarters.length) return safe(label);
+  if (worn.length < 2 || !quarters.length) return `<span class="worn">${safe(label)}</span>`;
   const most = quarters.lastIndexOf(Math.max(...quarters));
   return `<span class="worn">#${worn.map((number, at) => (at === most ? `<b>${number}</b>` : number)).join("/")}${safe(label.slice(worn.join("/").length + 1))}</span>`;
 }
 const worn = ({ worn: all, quarters }) => all.map((number, at) => (quarters ? T(`#${number}: ${quarters[at]}개 쿼터`, `#${number}: ${quarters[at]} ${quarters[at] === 1 ? "quarter" : "quarters"}`) : `#${number}`)).join(", ");
 
+/* How many quarters each number was worn, from [game, side, number, quarters]. */
+const counted = (player) => player.worn.map((number) => (player.wore || []).reduce((sum, [, , one, quarters]) => sum + (one === number ? quarters : 0), 0));
 function apply(teams) {
-  if (!SHARED) return;
+  if (!SHARED) { for (const one of teams) for (const player of Object.values(one.players)) player.quarters ||= counted(player); return; }
   const all = read(KEPT);
   for (const one of teams) for (const player of Object.values(one.players)) {
     const label = labelOf(player);
@@ -55,7 +57,10 @@ function apply(teams) {
     player.name = player.called || label;
   }
 }
-const html = (player) => (player.called || (!SHARED && player.name) ? safe(player.name) : SHARED ? numbers(player) : `#${player.worn.at(-1)}`);
+/* The app: the number worn most, then the name. The public page: the name typed there, else all numbers. */
+const usual = ({ worn: all, quarters = [] }) => `#${all[quarters.length ? quarters.lastIndexOf(Math.max(...quarters)) : all.length - 1]}`;
+const html = (player) => (SHARED ? (player.called ? safe(player.name) : numbers(player)) : player.name ? `<i class="no">${usual(player)}</i> ${safe(player.name)}` : usual(player));
+const text = (player) => (!SHARED && player.name ? `${usual(player)} ${player.name}` : player.name || usual(player));
 
 /* The owner's app: the file for the public page. */
 const button = () => (SHARED ? "" : `<button class="btn ghost small" type="button" id="namesSave" data-tip="${T("모든 팀의 선수 이름을 이 컴퓨터에 파일로 저장합니다. 공개 페이지의 슛 위치에서 불러오면 그 브라우저에만 이름이 보입니다.", "Saves the names of all teams as a file on this computer. Load it under Shot profiles on the public page to see the names in that browser only.")}">${T("이름 파일 저장", "Save names file")}</button>`);
@@ -119,4 +124,4 @@ document.addEventListener("name-typed", async ({ detail: { game, shirt, name } }
   const { teams } = await api("/api/fives");
   for (const one of teams) for (const player of Object.values(one.players)) if (player.shirts?.some(([id, number]) => id === game && number === shirt)) trying(() => keep(one.name, player, name));
 });
-window.localNames = { apply, button, field, tools, numbers, html, worn };
+window.localNames = { apply, button, field, tools, numbers, html, text, worn };

@@ -29,7 +29,7 @@ window.teamStats = { T, signed, term, ariaSort, nextSort, work, dayOf, SHARED };
 
 /* ------------------------------------------------ the explanation of a term: hover, keyboard or tap */
 const tip = document.createElement("div");
-tip.className = "term-tip"; tip.id = "termTip"; tip.setAttribute("role", "tooltip"); tip.hidden = true;
+tip.className = "term-tip"; tip.id = "termTip"; tip.setAttribute("role", "tooltip"); tip.setAttribute("translate", "no"); tip.hidden = true;
 body.append(tip);
 let touched = false;
 function showTip(at) {

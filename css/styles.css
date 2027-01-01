@@ -1008,7 +1008,7 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
 /* a term with a short explanation, which hangs on the page itself: a table would cut it off */
 .term { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-decoration-color: var(--line); text-underline-offset: 4px; }
 button.term { min-height: 28px; cursor: pointer; } .term i { margin-left: 3px; font-style: normal; } [aria-sort] { color: var(--text) !important; }
-.term-tip { position: fixed; z-index: 90; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px; line-height: 1.5; box-shadow: 0 8px 24px var(--shadow); pointer-events: none; } .term-tip[hidden] { display: none; }
+.term-tip { white-space: pre-line; position: fixed; z-index: 90; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px; line-height: 1.5; box-shadow: 0 8px 24px var(--shadow); pointer-events: none; } .term-tip[hidden] { display: none; }
 .met-title { margin: 0 0 4px !important; } #stats-fives .fives-head { margin-top: 26px; } .met-table { max-width: 720px; } .met-pick { margin: 18px 0 4px; }
 /* how a number was worked out */
 .work { display: grid; grid-template-columns: max-content minmax(60px, 200px) minmax(0, 1fr); gap: 6px 14px; align-items: baseline; padding: 4px 14px 8px; font-size: 13.5px; text-align: left; white-space: normal; } .work-label { grid-column: 1; color: var(--muted); } .work ~ .who-list { padding: 0 14px 6px; }
@@ -1057,3 +1057,5 @@ input.name-field[type] { width: 130px; min-height: 26px; margin-left: 8px; paddi
 .shared #stats-shots .name .five { min-width: 58px; } .names-tools { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
 .five .worn { min-width: 0; }
 @media (max-width: 700px) { input.name-field[type] { width: 92px; min-height: 34px; margin-left: 2px; padding: 2px 4px; font-size: 16px; } .shared #stats-shots .name .five { min-width: 50px; } .shared #stats-shots .name { white-space: nowrap; } }
+/* the number beside a name, in the app */
+.no { color: var(--muted); font-style: normal; } body:not(.shared) #stats-shots .name .worn { display: inline-block; min-width: 54px; }
