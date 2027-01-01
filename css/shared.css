@@ -15,7 +15,10 @@
 .shared .section-table input { border-color: transparent; background: none; opacity: 1; }
 
 /* the first page: only the games; a game's own page: only that game */
-.home main > :not(#sharedGames, #sharedAsk), .shared:not(.home) #sharedAsk { display: none !important; }
+.home:not(.stats-open) main > :not(#sharedGames, #sharedAsk), .shared:not(.home) #sharedAsk, .shared.stats-open main > :not(#statsPage, #gamePlayer) { display: none !important; }
+.shared.stats-open .stats-page { display: block; } .locked #statsBtn { display: none; }
+/* nothing estimated: no faint players where nobody was seen, no screens, no choice by defence */
+.shared :is(.guess, [data-unseen], .board-key.screen), .shared #playDefenseFilter { display: none !important; }
 youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%; border: 0; }
 .shared .video-card:not([data-view="both"]) .video-wrap { aspect-ratio: 16 / 9; }
 .shared #gameBox { margin-top: 0; }
@@ -48,26 +51,13 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 /* one game: its name and its quarters in one row */
 .shared:not(.home) #sharedGames { padding: 10px 16px; }
 .shared:not(.home) #sharedList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.locked #allGames { display: none; } .shared #askOpen { order: 1; }
+.locked #allGames { display: none; } 
 #sharedList > .shared-game { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; min-width: 0; }
 .s-name { display: grid; gap: 1px; font-size: 15px; }
 #sharedEdits { margin-top: 6px; font-size: 14px; }
 .shared :is(#quarterHead, #quarterTitle, #gameCard > .card-head), .shared #gameNote:not(.working) { display: none !important; }
 #sharedAsk { margin-top: 12px; } #sharedAsk h2 { font-size: 17px; }
-/* the header's buttons: a thin line around light words, no filled blocks */
-.shared .top-actions { gap: 6px; }
-.shared .top-actions .btn { height: 30px; min-height: 0; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: 6px; background: none; box-shadow: none; font-size: 13px; font-weight: 400; white-space: nowrap; }
-.shared .top-actions .btn:hover { border-color: color-mix(in srgb, var(--text) 45%, transparent); } .shared .top-actions #langBtn .now { font-weight: 600; }
-/* a phone: the name with the look and the language, below it the three ways to go, on every page */
-@media (max-width: 640px) {
-  .shared .topbar { position: static; flex-wrap: wrap; gap: 6px; padding-block: calc(6px + env(safe-area-inset-top)) 8px; }
-  .shared .brand { gap: 8px; margin-right: auto; } .shared .brand h1 { display: block; font-size: 17px; white-space: nowrap; }
-  .shared .top-actions { display: contents; } .shared .topbar::after { content: ""; order: 1; flex: 1 0 100%; margin-top: -4px; }
-  /* small cells, as wide as their words; a finger may land a little beside them */
-  .shared .top-actions .btn { position: relative; height: 28px; padding: 0 9px; font-size: 12.5px; }
-  .shared .top-actions .btn::after { content: ""; position: absolute; inset: -6px -3px; }
-  .shared #allGames { order: 2; margin-right: auto; } .shared #rulesBtn { order: 3; } .shared #askOpen { order: 4; }
-}
+/* a phone: the header's second row (styles.css) holds these three */
 @media (max-width: 700px) {
   .s-name .s-about span:first-child { flex-basis: 100%; }       /* the tournament has a line of its own */
   /* first page: menus for the team and the year, and a short row for each game */
@@ -81,3 +71,5 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 .shared.home :is(#quarterHead, #quarterTabs) { display: none; }
 /* the quarters share the width of a phone: nothing sticks out, also in English */
 @media (max-width: 480px) { .shared .quarter-nav { display: flex; width: 100%; margin-inline: 0; gap: 2px; } .shared .quarter-nav .btn { flex: 1 1 auto; min-width: 0; padding-inline: 4px; } }
+/* the groups on a phone: the time they are ordered by, possessions and +/- */
+@media (max-width: 480px) { .shared .fives-table :is(.time, .total) { display: table-cell; } .shared .fives-table > tbody > tr:not(.who-row) > :is(:nth-child(4), :nth-child(5)):not(.mix-cell, .none) { display: none; } .shared #stats-shots .fives-table > tbody > tr > :is(:nth-child(4), :nth-child(5)) { display: table-cell; } }

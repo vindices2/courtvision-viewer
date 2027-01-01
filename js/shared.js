@@ -447,6 +447,7 @@
   let opened = null;                             // null on the first page
   const linkTo = (id) => {
     const to = link();
+    to.delete("stats");
     if (id) to.set("open", id); else to.delete("open");
     return `#${to}`;
   };
@@ -523,9 +524,9 @@
     document.getElementById("sharedList").innerHTML = home ? [...new Set(games.map(shelfOf))].map(shelf).join("") : rows.join("");
     // all games: without the team or the year that was chosen
     const every = link(), way = document.getElementById("allGames");
-    for (const key of ["open", "team", "year"]) every.delete(key);
+    for (const key of ["open", "team", "year", "stats"]) every.delete(key);
     way.href = `#${every}`;
-    if (home) way.setAttribute("aria-current", "page"); else way.removeAttribute("aria-current");
+    if (home && !link().has("stats")) way.setAttribute("aria-current", "page"); else way.removeAttribute("aria-current");
   }
 
   /* the corrections of what is open, newest first */
@@ -653,7 +654,7 @@
       choose(kind, target.value);
     });
     document.getElementById("allGames").addEventListener("click", (event) => {
-      if (!document.body.classList.contains("home")) return;     // from a game: an ordinary link
+      if (!document.body.classList.contains("home") || link().has("stats")) return;     // from elsewhere: an ordinary link
       event.preventDefault();
       history.replaceState(null, "", event.currentTarget.hash);
       document.getElementById("brand").href = linkTo(null);

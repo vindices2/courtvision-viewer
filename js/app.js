@@ -294,6 +294,7 @@ function bindUi() {
   $("#addSection").addEventListener("click", addSection);
   $("#reanalyzeBtn").addEventListener("click", reanalyze);
   $("#reanalyzeDone").addEventListener("click", reanalyze);
+  $("#updateBtn").addEventListener("click", quickUpdate);
   $("#boardToggle").checked = localStorage.getItem("board") === "1";
   $("#boardToggle").addEventListener("change", (event) => {
     localStorage.setItem("board", event.target.checked ? "1" : "0");
@@ -336,11 +337,7 @@ function bindUi() {
     goHome();
   });
   setupPlayEdit();
-  // a real mouse only: a tap would leave :hover stuck on
-  $$(".info").forEach((el) => {
-    el.addEventListener("pointerenter", (event) => el.classList.toggle("hovered", event.pointerType === "mouse"));
-    el.addEventListener("pointerleave", () => el.classList.remove("hovered"));
-  });
+  $$(".info").forEach(openOnHover);
   // touch screens have no hover: tap (i) to open it, tap anywhere to close it
   document.addEventListener("click", (event) => $$(".info").forEach((el) =>
     el.classList.toggle("open", el.contains(event.target) && !el.classList.contains("open"))));
@@ -546,6 +543,8 @@ async function openJob(jobId, opts = {}) {
     <span>${state.job.size_bytes ? (state.job.size_bytes / 1024 / 1024).toFixed(0) + "MB" : ""}</span>
     <span>${state.job.id}</span>`;
   state.resultAt = state.job.finished_at;
+  state.canUpdate = !!data.can_update;
+  $("#updateBtn").classList.toggle("hidden", !state.canUpdate || state.jobActive);
   if (data.has_result) {
     await loadResult(jobId);
   }
@@ -630,6 +629,7 @@ async function updateProgress(now, job) {
   const canStop = [now.status, job.status].some((status) => status === "queued" || status === "running");
   $("#stopBtn").classList.toggle("hidden", !canStop);
   $("#stopBtn").disabled = now.stage === "stopping";
+  $("#updateBtn").classList.toggle("hidden", active || !state.canUpdate);
   $("#reanalyzeDone").classList.toggle("hidden", active);       // the progress card has its own
   if (state.stopping === now.id && !canStop) {
     state.stopping = null;
@@ -924,11 +924,11 @@ function gameOpenRow(row, id, name) {
     <ul class="who-list">${list || `<li class="hint">이 줄에 남은 플레이가 없습니다.</li>`}</ul></td></tr>`;
 }
 
-// play a moment of any quarter without leaving the table
-function watchGame(quarter, time) {
+// play a moment of any quarter without leaving the table, or the page "Team stats" (with a title of its own)
+function watchGame(quarter, time, title = "") {
   const video = $("#gameVideo");
   $("#gamePlayer").classList.remove("hidden");
-  $("#gamePlayerTitle").textContent = `${quarterName(quarter)} ${fmtMoment(time, quarter)}`;
+  $("#gamePlayerTitle").textContent = title || `${quarterName(quarter)} ${fmtMoment(time, quarter)}`;
   state.gameAsk = { quarter, at: Math.max(0, time - REWIND_S) };
   if (video.dataset.quarter === quarter && video.readyState > 0) return playAsked();
   video.dataset.quarter = quarter;
@@ -945,6 +945,7 @@ function closeGamePlayer() {
   state.gameAsk = null;
   $("#gameVideo").pause();
   $("#gamePlayer").classList.add("hidden");
+  document.dispatchEvent(new Event("player-closed"));
 }
 
 async function showGameBox(id, names) {
@@ -1000,6 +1001,7 @@ function renderGameBox(box, names) {
   });
   const points = (side) => box.teams.find((team) => team.team === side)?.PTS ?? 0;
   $("#gameScore").innerHTML = scoreOf(names, points("home"), points("away"));
+  document.dispatchEvent(new CustomEvent("box-shown", { detail: { place: "game", id: state.jobId, order: ["home", "away"], teams: { home: names.home || "home", away: names.away || "away" }, players: box.players } }));
   $("#gameCsv").href = `/api/jobs/${state.jobId}/stats/export.csv`;
 }
 
@@ -1230,6 +1232,7 @@ function renderStats() {
   renderHead();
   $("#teamFilter").append(...teamOrder().map((side) => $(`#teamFilter [data-team=${side}]`)));
   renderNotes();
+  document.dispatchEvent(new CustomEvent("box-shown", { detail: { place: "quarter", id: state.jobId, order: teamOrder(), teams: { home: teamName("home"), away: teamName("away") }, players: box.players || [] } }));   // js/fives.js
   $("#statTitle").textContent = state.job?.quarter ? `${state.job.quarter}쿼터 박스스코어` : "박스스코어";
   $$("#statTable th").forEach((th) => th.addEventListener("click", () => {
     const key = th.dataset.key;
@@ -1287,6 +1290,7 @@ function nameCell(player) {
 /* Names of both teams and their players, in one window. */
 function openNames() {
   renderTeamNames();
+  $("#namesForm .team-names").append(...teamOrder().map((side) => $(`#${side}Name`).closest("label")));      // above their own players
   const roster = state.roster?.players || [];
   const box = (track) => `<label class="name-line"><span translate="no" title="번호 판독 신뢰도 ${pct(track.jersey_confidence || 0)}">${track.jersey_number != null ? `#${track.jersey_number}` : `T${track.track_id}`}</span>
       <input type="text" data-name="${track.track_id}" maxlength="60" placeholder="이름 입력" aria-label="선수 이름" value="${escapeHtml(typedName(track))}" ${track.player_id ? "disabled" : ""} />
@@ -1447,7 +1451,7 @@ function statRow(row, id) {
 /* A moment the analysis left open: counted only once somebody has said what it was. */
 const ANSWER_LABEL = { shot: "슛 실패", pass: "패스", turnover: "턴오버", block: "블록슛", in_time: "버저 전에 던짐", late: "버저 후에 던짐", nothing: "해당 없음" };
 const answerLabel = ({ answer, events }) => (answer.startsWith("player_") ? eventPlayer(events[0]) : ANSWER_LABEL[answer] || teamName(answer));
-const QUESTION = { rebound: "슛이 빗나갔습니다. 리바운드는 누가 잡았나요?", board: "득점 장면을 확인하지 못해 어느 팀의 득점인지 알 수 없습니다. 점수판 왼쪽은 어느 팀인가요?", shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?", in_time: "쿼터 종료 버저가 울리기 전에 던진 슛인가요?" };
+const QUESTION = { rebound: "슛이 빗나갔습니다. 리바운드는 누가 잡았나요?", board: "득점 장면을 확인하지 못해 어느 팀의 득점인지 알 수 없습니다. 점수판 왼쪽은 어느 팀인가요?", shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?", blocked: "이 슛은 블록된 건가요?", in_time: "쿼터 종료 버저가 울리기 전에 던진 슛인가요?" };
 function questionRow(question) {
   const means = (option) => option.events.map((event) => `${eventPlayer(event) || "?"} ${EVENT_LABEL[event.type]}`).join(" → ");
   if (question.question === "kept") return keptRow(question);
@@ -1557,8 +1561,14 @@ async function playsChanged(gone, come) {
   renderEvents();
 }
 // for the shared page's list of corrections and for doubts.js
-window.courtWords = { JERSEYS, EVENT_LABEL, QUESTION, fmtTime, state, api, toast, escapeHtml, fmtMoment, eventTone, eventLabel, answerLabel, teamName, teamOptions, typedName,
-  editEvent, refreshResult, playsChanged, openJob, goHome, optionLabel, questionText, offset: () => Number(state.job?.trim_start_s) || 0 };
+window.courtWords = { JERSEYS, EVENT_LABEL, QUESTION, fmtTime, state, api, toast, escapeHtml, fmtMoment, openOnHover, eventTone, eventLabel, answerLabel, teamName, teamOptions, typedName,
+  seekTo, watchGame, closeGamePlayer, quarterName, editEvent, addEvent: (from) => openEventForm(null, from), refreshResult, playsChanged, openJob, goHome, optionLabel, questionText, offset: () => Number(state.job?.trim_start_s) || 0 };
+
+/* An info circle. A real mouse only: a tap would leave :hover stuck on. */
+function openOnHover(circle) {
+  circle.addEventListener("pointerenter", (event) => circle.classList.toggle("hovered", event.pointerType === "mouse"));
+  circle.addEventListener("pointerleave", () => circle.classList.remove("hovered"));
+}
 
 function eventTone(type) {
   if (type.endsWith("made")) return "make";
@@ -1749,11 +1759,13 @@ function fillHelper(keep = null) {
   $("#evHelper").value = chosen == null || chosen === scorer ? "" : String(chosen);
 }
 
-// One form for a new event and for changing an old one.
-function openEventForm(event = null) {
+// One form for a new event and for changing an old one. `from`: the time, team and player a new one starts with.
+function openEventForm(event = null, from = null) {
   state.editing = event;
   const offset = $("#overlayToggle").checked ? 0 : Number(state.job?.trim_start_s) || 0;
-  $("#evT").value = momentClock(event ? event.t : currentVideoTime() - offset);
+  $("#evT").value = momentClock(event ? event.t : from ? from.t : currentVideoTime() - offset);
+  if (from?.team) $("#evTeam").value = from.team;
+  if (from) $("#evType").value = from.question === "rebound" ? "rebound" : "shot_missed";      // never a basket by accident
   if (event) {
     // older analyses keep a free throw as a shot of the kind "ft"
     const type = event.shot_type === "ft" ? event.type.replace("shot_", "free_throw_") : event.type;
@@ -1763,11 +1775,11 @@ function openEventForm(event = null) {
     if (ofTeam(event)) same.find((option) => "ofTeam" in option.dataset).selected = true;
     $("#evTeam").value = event.team || "home";
   }
-  fillEventPlayers(!event ? "" : event.track_id != null ? `t${event.track_id}` : event.player_id ? `p${event.player_id}` : "");
+  fillEventPlayers(!event ? (from?.track_id != null ? `t${from.track_id}` : "") : event.track_id != null ? `t${event.track_id}` : event.player_id ? `p${event.player_id}` : "");
   const sure = event && basketFromPlay(event) && (event.assisted_by_track != null || event.track_id != null);
   fillHelper(sure ? event.assisted_by_track ?? "" : null);
   $("#eventForm").classList.remove("hidden");
-  $("#eventForm").scrollIntoView({ block: "nearest" });
+  $("#eventForm").scrollIntoView({ block: matchMedia("(max-width: 768px)").matches ? "start" : "nearest" });
 }
 
 function editEvent(eventId) {
@@ -1812,6 +1824,7 @@ async function submitEvent(ev) {
     await refreshResult();
     if (state.teamFilter && team !== state.teamFilter) { showTeam(""); renderEvents(); }     // don't hide what was just saved
     toast(old ? "기록을 수정했습니다" : "기록을 추가했습니다", "ok");
+    document.dispatchEvent(new Event("play-saved"));
   } catch (err) { toast(err.message, "error"); }
 }
 
@@ -1841,9 +1854,9 @@ async function resultChanged() {
 }
 
 function seekTo(timeS, lead = 0) {
-  if ($("#video").readyState === 0 && $("#video").addEventListener && !document.body.classList.contains("shared")) {      // just opened: it would start at 0:00
+  if ($("#video").readyState === 0 && $("#video").addEventListener) {      // just opened: it would start at 0:00
     $("#video").addEventListener("loadedmetadata", () => seekTo(timeS, lead), { once: true });
-    return;
+    if (!document.body.classList.contains("shared")) return;             // there the video may never come, the court still moves
   }
   const video = $("#video");
   const offset = Number(state.job?.trim_start_s) || 0;
@@ -2198,6 +2211,16 @@ async function reanalyze() {
   try {
     await api(`/api/jobs/${state.jobId}/reanalyze`, { method: "POST", body: JSON.stringify({}) });
     toast(first ? "분석을 시작합니다" : "재분석을 대기열에 넣었습니다", "ok");
+    await openJob(state.jobId, { autoWatch: true });
+    $("#jobCard").scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (err) { toast(err.message, "error"); }
+}
+
+async function quickUpdate() {
+  if (!state.jobId || !confirm("선수와 공은 다시 찾지 않고 코트와 플레이만 새로 계산할까요? 입력한 이름과 수정한 플레이는 유지됩니다.")) return;
+  try {
+    await api(`/api/jobs/${state.jobId}/update`, { method: "POST" });
+    toast("업데이트를 대기열에 넣었습니다", "ok");
     await openJob(state.jobId, { autoWatch: true });
     $("#jobCard").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (err) { toast(err.message, "error"); }
@@ -2559,20 +2582,24 @@ function samplePath(points, timeS) {
   return { t: timeS, x: before.x + (after.x - before.x) * share, y: before.y + (after.y - before.y) * share };
 }
 
-// Not seen at this moment (out of the picture or hidden): the place where the
-// player was last seen, or null while they are in view.
+// Not seen for longer than this: out of the picture or hidden.
 const UNSEEN_S = 0.35;
-const FORGET_S = 3;
-function lastSeen(points, timeS) {
+const FILL_S = 4;                                      // hidden no longer than this: on the straight line between both places (3 s: 0.8 m off on average)
+const FORGET_S = 1;                                    // hidden for longer: at the edge of the gap for this long, then nowhere
+/* Where a player is: { x, y, guess }, guess = not seen right now; null = not known. */
+function placeAt(points, timeS) {
   if (!points || !points.length) return null;
-  if (timeS < points[0].t - UNSEEN_S) return points[0];
+  const near = (point) => (Math.abs(point.t - timeS) <= FORGET_S ? { t: timeS, x: point.x, y: point.y, guess: Math.abs(point.t - timeS) > UNSEEN_S } : null);
   let lo = 0, hi = points.length - 1;
-  if (timeS >= points[hi].t) return timeS > points[hi].t + UNSEEN_S ? points[hi] : null;
+  if (timeS <= points[0].t) return near(points[0]);
+  if (timeS >= points[hi].t) return near(points[hi]);
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     if (points[mid].t <= timeS) lo = mid; else hi = mid;
   }
-  return points[hi].t - points[lo].t > UNSEEN_S ? points[lo] : null;
+  const before = points[lo], after = points[hi], gap = after.t - before.t;
+  if (gap <= FILL_S) return { ...samplePath([before, after], timeS), guess: gap > UNSEEN_S };
+  return near(timeS - before.t < after.t - timeS ? before : after);
 }
 
 /* ---------------------------------------------------------- coach's board
@@ -2844,7 +2871,7 @@ function drawBoard(play, timeS, toX, toY) {
     return { id: player.track_id, p: player, attack: player.team === team, path: boardPath(tracks.get(player), step.a, end) };
   }).filter((other) => other.path.length);
   const attack = all.filter((other) => other.attack), defence = all.filter((other) => !other.attack);
-  const screens = boardScreens(attack, defence, step.holder);
+  const screens = document.body.classList.contains("shared") ? new Map() : boardScreens(attack, defence, step.holder);   // a guess
   const px = (spot) => [toX(spot.x), toY(spot.y)];
   const line = (pts) => pts.map(([left, top], index) => `${index ? "L" : "M"} ${left.toFixed(1)} ${top.toFixed(1)}`).join(" ");
   const heads = {}, parts = [];
@@ -2955,7 +2982,7 @@ function shownPoints(play) {
   return play.shown || (play.shown = new Map((play.players || []).map((player) => [player,
     outsideAtThrowIn(player.points || [], throwIns(play, player).map((event) => event.t), play.court_length || FULL_M)])));
 }
-window.courtDraw = { JERSEYS, paintTeams, FULL_M, courtBox, courtShape, courtX, courtLines, toTrueCourt, shownPoints, samplePath, lastSeen };      // court_view.js
+window.courtDraw = { JERSEYS, paintTeams, FULL_M, courtBox, courtShape, courtX, courtLines, toTrueCourt, shownPoints, placeAt };      // court_view.js
 
 // the whole court fits on a phone: there its players are drawn larger, so that the numbers can be read
 const markSize = () => {
@@ -2988,10 +3015,8 @@ function renderPlayFrame(timeS) {
   const shown = shownPoints(play), size = markSize();
   (play.players || []).forEach((player) => {
     const points = shown.get(player);
-    const gone = lastSeen(points, timeS);
-    const pos = gone || samplePath(points, timeS);
+    const pos = placeAt(points, timeS);
     if (!pos) return;
-    if (gone && Math.abs(gone.t - timeS) > FORGET_S) return;      // an old place says nothing
     const colour = TEAM_COLOR[player.team] || "#90a4ae";
     if (showTrail) {
       const trail = points.filter((point) => point.t >= timeS - trailWindow && point.t <= timeS);
@@ -3001,7 +3026,7 @@ function renderPlayFrame(timeS) {
       }
     }
     const label = player.jersey_number != null ? player.jersey_number : (player.name || "").slice(0, 2);
-    const faint = gone ? ' data-unseen opacity="0.3"' : "";
+    const faint = pos.guess ? ' data-unseen opacity="0.3"' : "";
     if (player.team === "home") {
       parts.push(`<g${faint} transform="translate(${toX(pos.x).toFixed(1)},${toY(pos.y).toFixed(1)}) scale(${size})">
         <circle r="13" fill="${colour}" opacity="0.14"/>

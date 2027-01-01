@@ -385,9 +385,10 @@
 
   const ON_COURT = 5;
   function plusMinus(events, tracks, rowOf) {
-    const longest = longestSeen(tracks);
+    const longest = longestSeen(tracks), onCourt = fivesOnCourt(tracks, events);
     for (const side of SIDES) {
       const team = tracks.filter((track) => track.team === side);
+      if (onCourt[side]) { plusMinusOfFives(events, team, rowOf, onCourt[side], side); continue; }
       const regular = team.filter((track) => (track.seconds || 0) >= 0.2 * longest);
       const dated = team.filter((track) => track.seen?.length && (track.seconds || 0) >= 3);
       const timed = dated.length > 0 && regular.every((track) => track.seen?.length);
@@ -412,7 +413,125 @@
       }
     }
   }
+  // the same count as in the table of the fives; without a number, or added by hand: not known
+  function plusMinusOfFives(events, team, rowOf, stints, side) {
+    const ofNumber = new Map();
+    for (const track of team) {
+      const row = rowOf.get(track.track_id);
+      if (!row || track.jersey_number == null || track.added) continue;
+      if (!ofNumber.has(track.jersey_number)) ofNumber.set(track.jersey_number, new Set());
+      ofNumber.get(track.jersey_number).add(row);
+    }
+    for (const rows of ofNumber.values()) for (const row of rows) row.plus_minus = 0;
+    for (const event of events) {
+      const points = basketPoints(event);
+      if (!points || !SIDES.includes(event.team)) continue;
+      for (const number of stints[stintAt(stints, tenths(event.t || 0))].numbers) {
+        for (const row of ofNumber.get(number) || []) row.plus_minus += event.team === side ? points : -points;
+      }
+    }
+  }
   const basketPoints = (event) => (SHOTS.includes(event.type) && wentIn(event) ? shotPoints(event) : 0);
+
+  /* ------------------------------------------- which five were on court together
+   * The same as backend/pipeline/fives.py, where it is explained; both must give the
+   * same, so everything is counted in whole tenths of a second. */
+  const SEEN_TENTHS = 30, MOST_PLAYERS = 12, CHANGE_COST = 160, SHORT_TENTHS = 100, RESTARTS = ["inbound", "jump_ball"];
+  const tenths = (seconds) => Math.trunc(Number(seconds) * 10 + 0.5);
+  const waysFound = new Map();                   // the way only depends on who was seen when
+
+  function fivesOf(size, from = 0, chosen = []) {
+    if (chosen.length === ON_COURT) return [chosen];
+    const out = [];
+    for (let place = from; place < size; place++) out.push(...fivesOf(size, place + 1, [...chosen, place]));
+    return out;
+  }
+  function bestWay(players, length) {
+    const key = JSON.stringify([players, length]);
+    if (waysFound.has(key)) return waysFound.get(key);
+    const seconds = Math.ceil(length / 10), seen = players.map(() => new Int32Array(seconds));
+    players.forEach((spans, place) => {
+      for (const [start, end] of spans) {
+        for (let second = Math.floor(start / 10); second < Math.min(Math.floor(end / 10) + 1, seconds); second++) {
+          seen[place][second] = Math.min(seen[place][second] + Math.min(end, second * 10 + 10) - Math.max(start, second * 10), 10);
+        }
+      }
+    });
+    const choices = fivesOf(players.length), many = choices.length;
+    const cost = choices.map((after) => Int32Array.from(choices, (before) => CHANGE_COST * after.filter((place) => !before.includes(place)).length));
+    const gain = (choice, second) => choices[choice].reduce((sum, place) => sum + seen[place][second], 0);
+    let best = Int32Array.from(choices, (_, choice) => gain(choice, 0));
+    const back = [new Int32Array(many)];
+    for (let second = 1; second < seconds; second++) {
+      const next = new Int32Array(many), from = new Int32Array(many);
+      for (let after = 0; after < many; after++) {
+        let top = -Infinity, at = 0;
+        for (let before = 0; before < many; before++) {
+          const value = best[before] - cost[after][before];
+          if (value > top) { top = value; at = before; }
+        }
+        next[after] = top + gain(after, second);
+        from[after] = at;
+      }
+      best = next;
+      back.push(from);
+    }
+    let at = best.reduce((top, value, choice) => (value > best[top] ? choice : top), 0);
+    const out = [];
+    for (let second = seconds - 1; second >= 0; second--) {
+      if (out.length && out[0].choice === at) out[0].start = second * 10;
+      else out.unshift({ start: second * 10, end: out.length ? out[0].start : length, choice: at });
+      at = back[second][at];
+    }
+    const way = out.map(({ start, end, choice }) => ({ start, end, five: choices[choice] }));
+    if (waysFound.size > 60) waysFound.clear();
+    waysFound.set(key, way);
+    return way;
+  }
+  function joinSteps(way) {
+    const stints = way.map((stint) => ({ ...stint }));
+    while (stints.length > 1) {
+      const lengths = stints.map(({ start, end }) => end - start), shortest = Math.min(...lengths), at = lengths.indexOf(shortest);
+      if (shortest >= SHORT_TENTHS) break;
+      const [{ start, end }] = stints.splice(at, 1);
+      if (at < stints.length) stints[at].start = start;
+      else stints[at - 1].end = end;
+      if (at > 0 && at < stints.length && stints[at - 1].five.join() === stints[at].five.join()) stints[at - 1].end = stints.splice(at, 1)[0].end;
+    }
+    return stints;
+  }
+  function placeChanges(stints, players, stops) {
+    stints.slice(1).forEach((after, index) => {
+      const before = stints[index];
+      let change = after.start;
+      const gone = before.five.filter((place) => !after.five.includes(place)).flatMap((place) => players[place]).filter(([start]) => start < change).map(([, end]) => Math.min(end, change));
+      const there = after.five.filter((place) => !before.five.includes(place)).flatMap((place) => players[place]).filter(([, end]) => end > change).map(([start]) => Math.max(start, change));
+      const first = Math.max(gone.length ? Math.max(...gone) : change, before.start), last = Math.min(there.length ? Math.min(...there) : change, after.end);
+      if (first < last) {
+        const inside = sorted(stops.filter(([, at]) => first <= at && at <= last), (stop) => stop);
+        change = inside.length ? inside.at(-1)[1] : Math.floor((first + last) / 2);
+      }
+      before.end = after.start = change;
+    });
+  }
+  /* { home: [{ start, end, numbers }], away }, null for a side where it can't be told */
+  function fivesOnCourt(tracks, events) {
+    const spans = new Map(tracks.map((track) => [track, (track.seen || []).map((span) => span.map(tenths))]));
+    const length = Math.max(0, ...[...spans.values()].flat().map(([, end]) => end)), longest = longestSeen(tracks);
+    const stops = events.filter(({ type }) => RESTARTS.includes(type) || type === "foul").map(({ type, t }) => [Number(RESTARTS.includes(type)), tenths(t || 0)]);
+    return Object.fromEntries(SIDES.map((side) => {
+      const team = tracks.filter((track) => track.team === side && !track.added), numbers = new Map();
+      const unknown = team.some((track) => !spans.get(track).length && (track.seconds || 0) >= 0.2 * longest);
+      for (const track of team) if (track.jersey_number != null) numbers.set(track.jersey_number, [...(numbers.get(track.jersey_number) || []), ...spans.get(track)]);
+      const known = [...numbers].map(([number, own]) => [-total(own.map(([start, end]) => end - start)), number]).filter(([seen]) => -seen >= SEEN_TENTHS);
+      const names = sorted(known, (row) => row).slice(0, MOST_PLAYERS).map(([, number]) => number).sort((one, two) => one - two);
+      if (unknown || names.length < ON_COURT) return [side, null];
+      const players = names.map((number) => numbers.get(number)), stints = joinSteps(bestWay(players, length));
+      placeChanges(stints, players, stops);
+      return [side, stints.filter(({ start, end }) => end > start).map(({ start, end, five }) => ({ start, end, numbers: five.map((place) => names[place]) }))];
+    }));
+  }
+  const stintAt = (stints, moment) => { const at = stints.findIndex(({ end }) => moment < end); return at < 0 ? stints.length - 1 : at; };
 
   function finish(jobId, rows, names) {
     const share = (made, tried) => (tried ? round((made / tried) * 100, 1) : 0);
@@ -494,5 +613,5 @@
     return `\ufeff${lines.map((line) => `${line.map(cell).join(",")}\r\n`).join("")}`;
   }
 
-  globalThis.CourtEdits = { EditError, check, replay, named, boxScore, turned, game, csv, round };
+  globalThis.CourtEdits = { EditError, check, replay, named, boxScore, fivesOnCourt, turned, game, csv, round };
 })();

@@ -76,14 +76,17 @@ function drawAt(time) {
   if (metres !== length) layCourt(metres);
   const play = found && draw.toTrueCourt(found), toX = draw.courtX(length), seen = new Set();
   for (const [player, points] of play ? draw.shownPoints(play) : []) {
-    const place = draw.lastSeen(points, time) ? null : draw.samplePath(points, time);
+    const place = draw.placeAt(points, time);
     if (!place) continue;
     seen.add(player.track_id);
-    put(dotOf(player), place, toX);
+    const dot = dotOf(player);
+    dot.classList.toggle("guess", place.guess);
+    put(dot, place, toX);
   }
   dots.forEach((dot, id) => { if (!seen.has(id)) dot.setAttribute("hidden", ""); });
   $("#liveNote").hidden = seen.size > 0;
-  put($("#liveBall"), play?.ball?.length && !draw.lastSeen(play.ball, time) ? draw.samplePath(play.ball, time) : null, toX);
+  const ball = draw.placeAt(play?.ball, time);
+  put($("#liveBall"), ball?.guess ? null : ball, toX);
 }
 
 /* ---- the bar ---- */
