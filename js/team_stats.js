@@ -61,20 +61,36 @@ const addressOf = (name) => {
   return `#${now}`;
 };
 
+/* Which games count: for the shots and the lineups. A game without a tick is left out until the page is loaded again. */
+const PICKED = ["shots", "fives"], off = new Map();       // team -> games left out
+let listOpen = false;
+function gamePicker(one, now) {
+  const games = window.someGames.gamesOf(one), out = off.get(one.name) || new Set(), quarters = T(`${now.quarters}개 쿼터`, `${now.quarters} ${now.quarters === 1 ? "quarter" : "quarters"}`);
+  if (games.length < 2 || !PICKED.includes(tab)) return `<span class="hint">${T(`${one.games}경기`, `${one.games} ${one.games === 1 ? "game" : "games"}`)}, ${T(`${one.quarters}개 쿼터`, `${one.quarters} ${one.quarters === 1 ? "quarter" : "quarters"}`)}</span>`;
+  const count = games.length - out.size;
+  return `<div class="g-sort game-pick"><span>${T("경기", "Games")}</span><button class="btn small" type="button" id="gamesOpen" aria-expanded="${listOpen}" aria-controls="gamesList">${out.size ? T(`${games.length}경기 중 ${count}경기`, `${count} of ${games.length}`) : T(`전체 ${games.length}경기`, `All ${games.length}`)}</button>
+    <div class="pick-list" id="gamesList"${listOpen ? "" : " hidden"}><div class="pick-all"><button class="btn ghost small" type="button" id="gamesAll">${T("모두 선택", "Select all")}</button><button class="btn ghost small" type="button" id="gamesNone">${T("모두 해제", "Clear all")}</button></div>${
+      games.map(({ key, date, against }, at) => `<label class="toggle"><input type="checkbox" id="game-${at}" data-pick="${safe(key)}"${out.has(key) ? "" : " checked"} /><span>${dayOf(date)} <span translate="no">vs ${safe(against)}</span></span></label>`).join("")}</div></div><span class="hint">${quarters}</span>`;
+}
+/* Do the mixes of this team differ by more than chance? Until then their tab is gray, but it opens. */
+const told = (one) => Object.values(one.styles.mixes || {}).some((by) => by[""]?.differ);
 function draw() {
   if (teams) window.localNames.apply(teams);
   const one = teams?.find((each) => each.name === team) || teams?.[0];
+  const now = one && PICKED.includes(tab) ? window.someGames.without(one, off.get(one.name)) : one, scrolled = $("#gamesList")?.scrollTop || 0;
   const label = { fives: T("5인 조합", "Lineups"), shots: T("슛 위치", "Shot profiles"), mixes: T("유형 조합", "Style mixes"), try: T("시도해 볼 조합", "Groups to try") };
   const held = document.activeElement?.closest?.("#statsHead") ? document.activeElement.id : "";
-  $("#statsHead").innerHTML = `<h2>${T("팀 기록", "Team stats")}</h2>${!teams ? `<p class="hint">${T("불러오는 중…", "Loading…")}</p>`
-    : !one ? `<p class="hint">${T("아직 분석한 경기가 없습니다.", "No game has been analysed yet.")}</p>` : `<div class="g-tools"><div class="g-sort"><label for="statsTeam">${T("팀", "Team")}</label>
+  $("#statsHead").innerHTML = `${!teams ? `<p class="hint">${T("불러오는 중…", "Loading…")}</p>`
+    : !one ? `<p class="hint">${T("아직 분석한 경기가 없습니다.", "No games have been analyzed yet.")}</p>` : `<div class="g-tools"><div class="g-sort"><label for="statsTeam">${T("팀", "Team")}</label>
       <select id="statsTeam" translate="no">${teams.map((each) => `<option${each === one ? " selected" : ""}>${safe(each.name)}</option>`).join("")}</select></div>
-      <span class="hint">${T(`${one.games}경기, ${one.quarters}개 쿼터`, `${one.games} ${one.games === 1 ? "game" : "games"}, ${one.quarters} ${one.quarters === 1 ? "quarter" : "quarters"}`)}</span>${window.localNames.button()}</div>
-    <div class="tabs segmented" role="tablist">${TABS.map((name) => `<button class="tab${name === tab ? " active" : ""}" type="button" role="tab" id="statsTab-${name}" aria-selected="${name === tab}" data-stats="${name}">${label[name]}</button>`).join("")}</div>`}`;
+      ${gamePicker(one, now)}${window.localNames.button()}</div>
+    <div class="tabs segmented" role="tablist">${TABS.map((name) => `<button class="tab${name === tab ? " active" : ""}${name === "mixes" && !told(one) ? " early" : ""}" type="button" role="tab" id="statsTab-${name}" aria-selected="${name === tab}" data-stats="${name}">${label[name]}</button>`).join("")}</div>`}`;
+  $("#statsPage").setAttribute("aria-label", T("팀 기록", "Team stats"));
   hideTip();
   for (const name of TABS) $(`#stats-${name}`).hidden = name !== tab || !one;
+  if (scrolled) $("#gamesList").scrollTop = scrolled;
   if (held) document.getElementById(held)?.focus({ preventScroll: true });
-  document.dispatchEvent(new CustomEvent("team-stats", { detail: one || null }));
+  document.dispatchEvent(new CustomEvent("team-stats", { detail: now || null }));
 }
 
 async function load() {
@@ -113,7 +129,20 @@ document.addEventListener("jobs", ({ detail }) => {
   jobsSeen = now;
   if (isOpen() && stale) load();
 });
-$("#statsHead").addEventListener("change", ({ target }) => { team = target.value; localStorage.setItem("cv-fives-team", team); draw(); });
+$("#statsHead").addEventListener("change", ({ target }) => {
+  if (target.dataset.pick) { const out = leftOut(); if (target.checked) out.delete(target.dataset.pick); else out.add(target.dataset.pick); return draw(); }
+  team = target.value; localStorage.setItem("cv-fives-team", team); draw();
+});
+const shownTeam = () => teams.find((each) => each.name === team) || teams[0];
+const leftOut = () => { const { name } = shownTeam(); if (!off.has(name)) off.set(name, new Set()); return off.get(name); };
+$("#statsHead").addEventListener("click", ({ target }) => {
+  if (target.id === "gamesOpen") { listOpen = !listOpen; draw(); }
+  if (target.id === "gamesAll") { leftOut().clear(); draw(); }
+  if (target.id === "gamesNone") { for (const { key } of window.someGames.gamesOf(shownTeam())) leftOut().add(key); draw(); }
+});
+const shut = () => { listOpen = false; const button = $("#gamesOpen"); if (button) { button.setAttribute("aria-expanded", "false"); $("#gamesList").hidden = true; } };
+document.addEventListener("pointerdown", ({ target }) => { if (listOpen && !target.closest(".game-pick")) shut(); });
+document.addEventListener("keydown", ({ key }) => { if (key === "Escape" && listOpen) { shut(); $("#gamesOpen")?.focus(); } });
 $("#statsHead").addEventListener("click", ({ target }) => {
   const one = target.closest("[data-stats]");
   if (!one) return;

@@ -33,16 +33,19 @@ function keep(name, player, typed) {
 /* typed: the table stays as it is, so that the next field keeps the focus */
 const changed = (typed) => document.dispatchEvent(new CustomEvent("names-changed", { detail: { typed } }));
 function trying(work, typed = false) {
-  try { work(); } catch (_) { toast(T("이 브라우저에서는 이름을 저장할 수 없습니다.", "This browser cannot keep names."), "error"); }
+  try { work(); } catch (_) { toast(T("이 브라우저에서는 이름을 저장할 수 없습니다.", "Names cannot be saved in this browser."), "error"); }
   changed(typed);
 }
 
-/* The number worn in the most quarters is bold; with as many of another, the later one. */
+/* A player who has worn more than one number gets an asterisk, explained once under the table. */
+const star = ({ worn: all }) => (all.length > 1 ? "*" : "");
+const footnote = (players) => (!Object.values(players).some(star) ? "" : `<p class="hint">${T("* 등번호를 두 개 이상 사용한 선수입니다. 굵은 번호를 가장 많은 쿼터에서 사용했습니다.", "* Has worn more than one number. The one worn in the most quarters is in bold.")}</p>`);
+/* The number worn in the most quarters is bold, the others are gray; with as many of another, the later one. */
 function numbers(player) {
   const { worn, quarters = [] } = player, label = labelOf(player);
-  if (worn.length < 2 || !quarters.length) return `<span class="worn">${safe(label)}</span>`;
+  if (worn.length < 2 || !quarters.length) return `<span class="worn">${safe(label)}${star(player)}</span>`;
   const most = quarters.lastIndexOf(Math.max(...quarters));
-  return `<span class="worn">#${worn.map((number, at) => (at === most ? `<b>${number}</b>` : number)).join("/")}${safe(label.slice(worn.join("/").length + 1))}</span>`;
+  return `<span class="worn">${worn.map((number, at) => { const sign = at ? "/" : "#"; return at !== most ? `<i class="no">${sign}${number}</i>` : at ? `<i class="no">/</i><b>${number}</b>` : `<b>#${number}</b>`; }).join("")}*${safe(label.slice(worn.join("/").length + 1))}</span>`;
 }
 const worn = ({ worn: all, quarters }) => all.map((number, at) => (quarters ? T(`#${number}: ${quarters[at]}개 쿼터`, `#${number}: ${quarters[at]} ${quarters[at] === 1 ? "quarter" : "quarters"}`) : `#${number}`)).join(", ");
 
@@ -57,16 +60,16 @@ function apply(teams) {
     player.name = player.called || label;
   }
 }
-/* The app: the number worn most, then the name. The public page: the name typed there, else all numbers. */
 const usual = ({ worn: all, quarters = [] }) => `#${all[quarters.length ? quarters.lastIndexOf(Math.max(...quarters)) : all.length - 1]}`;
-const html = (player) => (SHARED ? (player.called ? safe(player.name) : numbers(player)) : player.name ? `<i class="no">${usual(player)}</i> ${safe(player.name)}` : usual(player));
+/* All numbers, then the name if there is one. As "names": the number only where there is no name. */
+const html = (player, as = "both") => { const name = SHARED ? player.called : player.name; return name && as === "names" ? safe(name) : `${numbers(player)}${name && as === "both" ? ` ${safe(name)}` : ""}`; };
 const text = (player) => (!SHARED && player.name ? `${usual(player)} ${player.name}` : player.name || usual(player));
 
 /* The owner's app: the file for the public page. */
-const button = () => (SHARED ? "" : `<button class="btn ghost small" type="button" id="namesSave" data-tip="${T("모든 팀의 선수 이름을 이 컴퓨터에 파일로 저장합니다. 공개 페이지의 슛 위치에서 불러오면 그 브라우저에만 이름이 보입니다.", "Saves the names of all teams as a file on this computer. Load it under Shot profiles on the public page to see the names in that browser only.")}">${T("이름 파일 저장", "Save names file")}</button>`);
+const button = () => (SHARED ? "" : `<button class="btn ghost small" type="button" id="namesSave" data-tip="${T("모든 팀의 선수 이름을 이 컴퓨터에 파일로 저장합니다. 공개 페이지의 '슛 위치' 탭에서 이 파일을 불러오면 해당 브라우저에만 이름이 표시됩니다.", "Saves all player names to a file on this computer. Load it in the Shot profiles tab of the public page to show the names in that browser only.")}">${T("이름 파일 저장", "Save names file")}</button>`);
 /* The public page: a field beside each number in the shot profiles, and what happens to the names. */
 const field = (key, player) => `<input class="name-field" type="text" maxlength="${LONGEST}" autocomplete="off" enterkeyhint="next" translate="no" data-player="${safe(key)}" placeholder="${T("이름", "Name")}" aria-label="${T(`${safe(labelOf(player))} 이름`, `Name of ${safe(labelOf(player))}`)}" value="${safe(player.called || "")}">`;
-const tools = () => `<p class="hint">${T("이름은 이 브라우저에만 저장되며 업로드되지 않습니다. 다른 방문자에게는 보이지 않습니다.", "Names are kept in this browser only. They are not uploaded, and other visitors do not see them.")}</p>
+const tools = () => `<p class="hint">${T("이름은 이 브라우저에만 저장됩니다. 업로드되지 않으며 다른 방문자에게 보이지 않습니다.", "Names are saved in this browser only. They are not uploaded, and other visitors cannot see them.")}</p>
   <div class="names-tools"><button class="btn ghost small" type="button" id="namesLoad">${T("이름 파일 불러오기", "Load names file")}</button><input type="file" id="namesFile" accept=".json,application/json" hidden>
     <button class="btn ghost small" type="button" id="namesSave">${T("파일로 저장", "Save file")}</button><button class="btn ghost small" type="button" id="namesDrop">${T("이름 모두 지우기", "Delete all names")}</button></div>`;
 
@@ -99,7 +102,7 @@ async function load(file) {
   toast(T(`이름 ${known}개를 불러왔습니다.${unknown ? ` ${unknown}개는 맞는 번호가 없습니다.` : ""}`, `${known} ${known === 1 ? "name" : "names"} loaded.${unknown ? ` No matching number for ${unknown}.` : ""}`), known ? "success" : "error");
 }
 function drop() {
-  if (!confirm(T("이 브라우저에 저장한 선수 이름을 모두 지울까요?", "Delete all player names kept in this browser?"))) return;
+  if (!confirm(T("이 브라우저에 저장한 선수 이름을 모두 지울까요?", "Delete all player names saved in this browser?"))) return;
   trying(() => Object.keys(localStorage).filter((key) => key === KEPT || key.startsWith("cv-names-")).forEach((key) => localStorage.removeItem(key)));
 }
 
@@ -124,4 +127,4 @@ document.addEventListener("name-typed", async ({ detail: { game, shirt, name } }
   const { teams } = await api("/api/fives");
   for (const one of teams) for (const player of Object.values(one.players)) if (player.shirts?.some(([id, number]) => id === game && number === shirt)) trying(() => keep(one.name, player, name));
 });
-window.localNames = { apply, button, field, tools, numbers, html, text, worn };
+window.localNames = { apply, button, field, tools, numbers, html, text, worn, footnote };
