@@ -342,6 +342,10 @@ input[type="range"] { accent-color: var(--act); width: 100%; }
 .play-item.active { border-color: var(--act); background: var(--act-soft); }
 .play-item .p-label { display: flex; flex-direction: column; gap: 2px; }
 .play-item .p-sub { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.play-item .p-kind { color: var(--text); }
+.play-item .btn { flex: none; }
+.other-plays > summary { cursor: pointer; padding: 12px 2px 8px; }
+.other-plays > .play-item { margin-bottom: 6px; }
 .library { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
 .library li { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--rule); border-radius: 8px; padding: 7px 9px; font-size: 12px; }
 .library .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; margin-left: 4px; }
@@ -739,7 +743,7 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
 #gameBar:not(.hidden) { display: flex; }
 
 /* ---------------------------------------------------------------- the first page (js/home.js) */
-.job-open .home-page, .stats-open .home-page, body:not(.stats-open) .stats-page, .job-open .stats-page, body:not(.job-open) :is(#jobRename, #jobDelete) { display: none; }
+.job-open .home-page, .stats-open .home-page, .book-open .home-page, body:not(.stats-open) .stats-page, body:not(.book-open) .book-page, .job-open .book-page, .job-open .stats-page, body:not(.job-open) :is(#jobRename, #jobDelete) { display: none; }
 .home-page { display: grid; gap: 26px; }
 .home-page h2 { margin: 0; font-size: 17px; }
 .home-page ul { list-style: none; margin: 0; padding: 0; }
@@ -976,8 +980,23 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
   .topbar .gpu-pills { margin: 4px 0 0; }
 }
 
-/* set plays a team ran more than once (js/set_plays.js) */
-.set-play { padding: 4px 0; }
+/* what a team runs, over all games (js/team_playbook.js) */
+.book-page .g-tools { justify-content: flex-start; align-items: center; }
+.book-list { margin-top: 18px; border-top: 1px solid var(--rule); }
+.book-group { border-bottom: 1px solid var(--rule); }
+.book-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; width: 100%; min-height: 44px; padding: 11px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.book-head b { min-width: 130px; } .book-head:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.book-group .who-list { margin: 0 0 14px; }
+.book-where { min-width: 240px; } .book-result { min-width: 90px; color: var(--muted); }
+.book-row [data-watch] { min-width: 76px; }
+.book-alike { margin-top: 34px; } .book-alike h2 { font-size: 16px; margin: 0 0 4px; } .book-alike .book-group { padding-top: 10px; } .book-alike .book-row { display: flex !important; align-items: center; gap: 12px !important; } .book-alike .book-where { min-width: 0; }
+.alike-name { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .alike-name input { min-width: 200px; }
+@media (max-width: 640px) {
+  .book-head b { width: 100%; }
+  .book-row { display: grid !important; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 0 10px !important; }
+  .book-row [data-watch] { grid-row: 1 / 3; } .book-where { grid-column: 2 / 4; min-width: 0; } .book-result { grid-column: 2; min-width: 0; }
+  .book-row [data-open] { grid-column: 3; padding: 0; } .book-row:has([data-answer]) { display: flex !important; }
+}
 
 /* the best five-player groups (js/fives.js) */
 .fives:empty { display: none; }
@@ -1073,3 +1092,14 @@ input.name-field[type] { width: 130px; min-height: 26px; margin-left: 8px; paddi
 /* which games count in the team stats */
 .game-pick { position: relative; } .g-sort.game-pick .btn { min-width: 0; } .pick-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: grid; width: max-content; max-width: calc(100vw - 24px); max-height: min(420px, 60vh); overflow-y: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .pick-list .toggle { min-height: 32px; color: var(--text); } .g-sort .pick-list label { color: var(--text); } .pick-all { display: flex; gap: 6px; margin-bottom: 4px; } #gamesOpen::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+/* the waiting analyses in the top bar */
+.queue-pick { position: relative; } .queue-pick .btn { white-space: nowrap; } #queueBtn::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.queue-list { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: 440px; max-width: calc(100vw - 24px); max-height: min(420px, 60vh); overflow-y: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); } .queue-list[hidden] { display: none; }
+.queue-list .hint { margin: 0; } .queue-list .q-about { margin-top: 8px; } .q-kind { flex: none; width: 92px; color: var(--muted); text-align: right; white-space: nowrap; } .queue-list ol { margin: 4px 0 0; padding: 0; list-style: none; } .queue-list li { display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px; cursor: grab; user-select: none; } .queue-list li + li { border-top: 1px solid var(--line); } .queue-list li.dragged { cursor: grabbing; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.queue-list .q-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .q-grip { flex: none; width: 16px; height: 24px; padding: 0; border: 0; cursor: inherit; touch-action: none; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) center / 6px 6px; }
+@media (max-width: 1180px) { .topbar .queue-pick { order: 8; } } @media (max-width: 768px) { .topbar .queue-pick { order: 9; } }
+/* a clip of the page "Playbook" under its button: video and coach's board (js/play_viewer.js) */
+.who-list .play-view { display: block !important; max-width: 1180px; padding: 8px 0 14px; } .play-pair { display: grid; grid-template-columns: 1.778fr var(--court-part, 1.8fr); gap: 10px; } .play-pair :is(video, youtube-video) { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
+.play-court { display: grid; align-items: center; min-width: 0; } .play-court svg { display: block; width: 100%; height: auto; border-radius: 8px; } .play-court svg.hidden { display: none; } .play-court .hint { margin: 0; text-align: center; }
+.play-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; } .play-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 auto 0 8px; }
+@media (max-width: 768px) { .play-pair { grid-template-columns: minmax(0, 1fr); } .play-keys { order: 5; margin: 0; } .play-steps [data-close] { margin-left: auto; } }

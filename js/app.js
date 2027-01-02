@@ -564,6 +564,7 @@ async function watch() {
     const [jobs, progress] = await Promise.all([
       loadJobs(), id ? api(`/api/jobs/${id}/progress`) : null]);
     showRunning(jobs);
+    window.courtQueue?.(jobs);
     if (id && id === state.jobId) await updateProgress(progress, jobs.find((job) => job.id === id));
   } catch (_) { /* server restarting: keep trying */ }
   clearTimeout(watchTimer);
@@ -1019,6 +1020,8 @@ async function loadResult(jobId) {
     state.tracks = result.tracks || [];
     state.events = result.events || [];
     state.plays = result.plays || [];
+    state.kinds = null;
+    loadKinds();
     state.playbook = playbook;
     state.job = (await api(`/api/jobs/${jobId}`)).job;
 
@@ -2399,6 +2402,7 @@ async function changePlay(body) {
     const { play_id: kept } = await api(`/api/jobs/${state.jobId}/plays/${id}/edit`, { method: "POST", body: JSON.stringify(body) });
     await refreshResult();
     state.plays = state.result.plays || [];
+    loadKinds();
     const play = state.plays.find((play) => play.id === kept) || state.plays.find((play) => play.end_t >= at) || state.plays[state.plays.length - 1];
     if (play) selectPlay(play, { t: Math.min(Math.max(at, play.start_t), play.end_t) });
     else renderPlays();
@@ -2452,22 +2456,60 @@ function renderPlays() {
     list.innerHTML = `<p class="hint">${state.plays.length ? "필터에 맞는 플레이가 없습니다." : "플레이가 감지되지 않았습니다. 기준 화면을 추가해 재분석해 보세요."}</p>`;
     return;
   }
-  list.innerHTML = filtered.map((play) => {
-    const conf = playConfidence(play);
+  const row = (play) => {
+    const conf = playConfidence(play), kind = state.kinds?.[play.id];
     const inb = play.inbound_type ? ` · ${INBOUND_LABEL[play.inbound_type] || play.inbound_type}` : "";
     const def = play.defense_formation && play.defense_formation !== "unknown"
       ? ` · ${DEFENSE_LABEL[play.defense_formation] || play.defense_formation}${play.defense_confidence != null ? ` (${pct(play.defense_confidence)})` : ""}`
       : play.defense_formation ? " · 수비 불확실" : "";
+    const why = kind ? `<span class="p-sub p-kind"><span>${escapeHtml(kind.moved ? "직접 옮김" : kind.name || LINE_LABEL[kind.kind === "inbound" && kind.line] || KIND_LABEL[kind.kind] || "")}</span>${kind.finished ? "" : " <span>끝까지 하지 못함</span>"}</span>` : "";
+    const move = kind ? `<button class="btn ghost small" type="button" data-move="${play.id}">${kind.in_playbook ? "빼기" : "플레이북에 넣기"}</button>` : "";
     return `<div class="play-item ${state.selectedPlay?.id === play.id ? "active" : ""}" data-play="${play.id}">
-      <span class="p-label"><span><span>${escapeHtml(playLabel(play))}</span>${play.review ? ` <span class="unreviewed">검토 전</span>` : ""}</span>
+      <span class="p-label"><span><span>${escapeHtml(playLabel(play))}</span>${play.review ? ` <span class="unreviewed">검토 전</span>` : ""}</span>${why}
         <span class="p-sub">${fmtMoment(play.start_t)}–${fmtMoment(play.end_t)} ${play.play_name ? ` · ${outcomeText(play)}` : ""}${escapeHtml(inb + def)}</span></span>
-      <span class="chip ${conf > 0.6 ? "good" : conf > 0.3 ? "warn" : "bad"}">코트 인식 ${pct(conf)}</span>
+      ${move || `<span class="chip ${conf > 0.6 ? "good" : conf > 0.3 ? "warn" : "bad"}">코트 인식 ${pct(conf)}</span>`}
     </div>`;
-  }).join("");
+  };
+  if (state.kinds) {
+    const book = filtered.filter((play) => state.kinds[play.id]?.in_playbook), others = filtered.filter((play) => !state.kinds[play.id]?.in_playbook);
+    $("#playCount").textContent = `${book.length}`;
+    list.innerHTML = `${book.map(row).join("") || `<p class="hint">플레이북에 들어갈 플레이가 없습니다.</p>`}
+      <details class="other-plays" ${state.othersOpen ? "open" : ""}><summary><span>그 밖의 공격</span> <span class="chip">${others.length}</span></summary>${others.map(row).join("")}</details>`;
+    list.querySelector("details").addEventListener("toggle", ({ target }) => { state.othersOpen = target.open; });
+  } else list.innerHTML = filtered.map(row).join("");
+  $$("#playList [data-move]").forEach((button) => button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    movePlay(button.dataset.move, !state.kinds[button.dataset.move].in_playbook);
+  }));
   $$(".play-item").forEach((el) => el.addEventListener("click", () => {
     const play = state.plays.find((play) => play.id === el.dataset.play);
-    if (play) selectPlay(play);
+    const from = state.kinds?.[play?.id]?.start;                 // where the play itself begins
+    if (play) selectPlay(play, from > play.start_t && from < play.end_t ? { t: from } : {});
   }));
+}
+
+// what belongs in the playbook and why the rest does not: pipeline/play_kinds.py
+const KIND_LABEL = {
+  set: "세트 플레이", inbound: "드로인 (라인 불분명)", fast_break: "속공", press_break: "프레스 돌파",
+  free_throws: "자유투", second_chance: "세컨드 찬스", lost: "슛 전에 공을 잃음", unclear: "화면에 잘 보이지 않음", open: "정해진 움직임 없음",
+};
+
+const LINE_LABEL = { sideline: "사이드라인 드로인", frontcourt_endline: "프런트코트 엔드라인 드로인", backcourt_endline: "백코트 엔드라인 드로인" };
+
+async function loadKinds() {
+  const job = state.jobId;
+  let kinds = null;
+  try { kinds = Object.fromEntries((await api(`/api/jobs/${job}/play-kinds`)).plays.map((row) => [row.id, row])); } catch (_) { /* the plain list is shown */ }
+  if (job !== state.jobId) return;
+  state.kinds = kinds;
+  renderPlays();
+}
+
+async function movePlay(id, inPlaybook) {
+  try {
+    await api(`/api/jobs/${state.jobId}/play-kinds/${id}`, { method: "PUT", body: JSON.stringify({ in_playbook: inPlaybook }) });
+    await loadKinds();
+  } catch (err) { toast(err.message, "error"); }
 }
 
 function playConfidence(play) {
@@ -2671,7 +2713,7 @@ function smoothStretch(chain, length) {
 // outside while they stand there, and let them walk in from there.
 const THROW_IN = { before: 6, after: 3, line: 2, far: 3, hidden: 3, step: 1 };      // seconds, seconds, metres, metres, seconds, seconds
 function throwIns(play, player) {
-  return (state.result?.events || []).filter((event) => event.type === "inbound" && event.track_id != null
+  return (play.events || state.result?.events || []).filter((event) => event.type === "inbound" && event.track_id != null
     && event.track_id === player.track_id && event.t > play.start_t - THROW_IN.after && event.t < play.end_t + THROW_IN.before);
 }
 function outsideAtThrowIn(points, times, length) {
@@ -2764,7 +2806,7 @@ const speedAt = (path, index) => {
 
 function boardSteps(play) {
   const team = play.team_in_possession;
-  const events = (state.result?.events || []).filter((event) => event.t >= play.start_t - 0.1 && event.t <= play.end_t + 0.1);
+  const events = (play.events || state.result?.events || []).filter((event) => event.t >= play.start_t - 0.1 && event.t <= play.end_t + 0.1);
   const passes = (play.passes || []).filter((passed) => passed.team === team).map((passed) => {
     const event = events.find((other) => other.type === "pass" && Math.abs(other.t - passed.t) < 0.05);
     const to = event && /to track (\d+)/.exec(event.detail || "");
@@ -2850,13 +2892,17 @@ function boardScreens(attack, defence, holder) {
   return found;
 }
 
-function drawBoard(play, timeS, toX, toY) {
-  const steps = play.board || (play.board = boardSteps(play));
-  let stepIndex = steps.findIndex((step) => timeS < step.b - 1e-3);
-  if (stepIndex < 0) stepIndex = steps.length - 1;
-  $("#boardStep").textContent = steps.length ? `${stepIndex + 1} / ${steps.length}` : "-";
-  $("#boardPrev").disabled = stepIndex <= 0;
-  $("#boardNext").disabled = stepIndex < 0 || stepIndex >= steps.length - 1;
+// The quarter's own Playbook tab; the page "Playbook" brings a board of its own (play_viewer.js).
+const mainBoard = { id: "ah", step: $("#boardStep"), prev: $("#boardPrev"), next: $("#boardNext"), svg: $("#courtSvg"), playing: () => state.playing };
+function stepAt(play, timeS) {
+  const steps = play.board || (play.board = boardSteps(play)), index = steps.findIndex((step) => timeS < step.b - 1e-3);
+  return index < 0 ? steps.length - 1 : index;
+}
+function drawBoard(play, timeS, toX, toY, on = mainBoard) {
+  const stepIndex = stepAt(play, timeS), steps = play.board;
+  on.step.textContent = steps.length ? `${stepIndex + 1} / ${steps.length}` : "-";
+  on.prev.disabled = stepIndex <= 0;
+  on.next.disabled = stepIndex < 0 || stepIndex >= steps.length - 1;
   if (stepIndex < 0) return "";
   const step = steps[stepIndex], team = play.team_in_possession;
   const tracks = play.tracks || (play.tracks = new Map((play.players || []).map((player) => {
@@ -2875,7 +2921,7 @@ function drawBoard(play, timeS, toX, toY) {
   const px = (spot) => [toX(spot.x), toY(spot.y)];
   const line = (pts) => pts.map(([left, top], index) => `${index ? "L" : "M"} ${left.toFixed(1)} ${top.toFixed(1)}`).join(" ");
   const heads = {}, parts = [];
-  const head = (colour) => { heads[colour] = `ah${colour.slice(1)}`; return `url(#${heads[colour]})`; };
+  const head = (colour) => { heads[colour] = `${on.id}${colour.slice(1)}`; return `url(#${heads[colour]})`; };
   const stroke = (shape, colour, extra = "") => parts.push(`<path d="${shape}" fill="none" stroke="${colour}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`);
   // start a line outside the player's own circle
   const leave = (pts, radius = 15) => {
@@ -2942,7 +2988,7 @@ function drawBoard(play, timeS, toX, toY) {
     parts.push(`<text x="${(toX(hx) + (left ? -14 : 14)).toFixed(1)}" y="${(toY(hy) - 16).toFixed(1)}" text-anchor="${left ? "end" : "start"}" fill="${colour}" font-size="13" font-weight="700">${step.shot.made ? "IN" : "OUT"} ${escapeHtml(step.shot.shot_type)}</text>`);
   }
   // players where the step begins, faint once they are on their way
-  const moving = state.playing || timeS > step.a + 0.15, size = Math.min(1.8, markSize());
+  const moving = on.playing() || timeS > step.a + 0.15, size = Math.min(1.8, markSize(on.svg));
   for (const other of all) {
     const colour = TEAM_COLOR[other.p.team] || "#90a4ae", [left, top] = px(other.path[0]);
     const label = escapeHtml(String(other.p.jersey_number ?? ""));
@@ -2982,11 +3028,11 @@ function shownPoints(play) {
   return play.shown || (play.shown = new Map((play.players || []).map((player) => [player,
     outsideAtThrowIn(player.points || [], throwIns(play, player).map((event) => event.t), play.court_length || FULL_M)])));
 }
-window.courtDraw = { JERSEYS, paintTeams, FULL_M, courtBox, courtShape, courtX, courtLines, toTrueCourt, shownPoints, placeAt };      // court_view.js
+window.courtDraw = { JERSEYS, paintTeams, FULL_M, courtBox, courtShape, courtX, courtLines, toTrueCourt, shownPoints, placeAt, stepAt, drawBoard };      // court_view.js
 
 // the whole court fits on a phone: there its players are drawn larger, so that the numbers can be read
-const markSize = () => {
-  const width = $("#courtSvg").clientWidth;
+const markSize = (svg = $("#courtSvg")) => {
+  const width = svg.clientWidth;
   return width && width < 500 ? Math.min(2.6, 880 / width) : 1;
 };
 function renderPlayFrame(timeS) {

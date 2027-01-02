@@ -57,7 +57,7 @@ const mine = () => (SHARED ? words().has("stats") : location.hash.startsWith("#s
 const addressOf = (name) => {
   if (!SHARED) return name ? `#stats/${name}` : location.pathname + location.search;
   const now = words();
-  if (name) { now.set("stats", name); now.delete("open"); } else now.delete("stats");
+  if (name) { now.set("stats", name); now.delete("open"); now.delete("playbook"); } else now.delete("stats");
   return `#${now}`;
 };
 
@@ -157,7 +157,7 @@ function mark() {
     else $("#statsBtn").removeAttribute("aria-current");
     return;
   }
-  for (const [button, here] of [["#homeBtn", !isOpen() && !body.classList.contains("job-open")], ["#statsBtn", isOpen() && !body.classList.contains("job-open")]]) {
+  for (const [button, here] of [["#homeBtn", !isOpen() && !body.classList.contains("book-open") && !body.classList.contains("job-open")], ["#statsBtn", isOpen() && !body.classList.contains("job-open")]]) {
     here ? $(button).setAttribute("aria-current", "page") : $(button).removeAttribute("aria-current");
   }
 }

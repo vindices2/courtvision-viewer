@@ -15,8 +15,8 @@
 .shared .section-table input { border-color: transparent; background: none; opacity: 1; }
 
 /* the first page: only the games; a game's own page: only that game */
-.home:not(.stats-open) main > :not(#sharedGames, #sharedAsk), .shared:not(.home) #sharedAsk, .shared.stats-open main > :not(#statsPage, #gamePlayer) { display: none !important; }
-.shared.stats-open .stats-page { display: block; } .locked #statsBtn { display: none; }
+.home:not(.stats-open, .book-open) main > :not(#sharedGames, #sharedAsk), .shared:not(.home) #sharedAsk, .shared.stats-open main > :not(#statsPage, #gamePlayer), .shared.book-open main > :not(#bookPage) { display: none !important; }
+.shared.stats-open .stats-page { display: block; } .shared.book-open .book-page { display: block; } .locked :is(#statsBtn, #bookBtn) { display: none; }
 /* nothing estimated: no faint players where nobody was seen, no screens, no choice by defence */
 .shared :is(.guess, [data-unseen], .board-key.screen), .shared #playDefenseFilter { display: none !important; }
 youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%; border: 0; }

@@ -554,7 +554,12 @@
     
     "▶ 재생": "▶ Play", "⏸ 일시정지": "⏸ Pause",
     "구간": "Position", "속도": "Speed", "이동 궤적": "Movement trails",
-    "감지된 플레이": "Detected plays",
+    "그 밖의 공격": "Other possessions", "플레이북에 넣기": "Add to playbook", "빼기": "Take out",
+    "플레이북에 들어갈 플레이가 없습니다.": "No plays for the playbook here.",
+    "세트 플레이": "Set play", "드로인 (라인 불분명)": "Throw-in, line not clear", "사이드라인 드로인": "Sideline throw-in", "프런트코트 엔드라인 드로인": "Frontcourt endline throw-in", "백코트 엔드라인 드로인": "Backcourt endline throw-in", "속공": "Fast break", "프레스 돌파": "Press break",
+    "자유투": "Free throws", "세컨드 찬스": "Second chance", "슛 전에 공을 잃음": "Lost the ball before a shot",
+    "화면에 잘 보이지 않음": "Hard to see in the video", "정해진 움직임 없음": "No set pattern",
+    "직접 옮김": "Moved by you", "끝까지 하지 못함": "Not finished",
     "플레이북 라이브러리": "Playbook library",
     "플레이 이름 (예: 코너 3점 스크린)": "Play name (e.g. corner three screen)",
     "필터에 맞는 플레이가 없습니다.": "No plays match the filters.",
