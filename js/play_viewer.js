@@ -4,7 +4,8 @@ const { api, toast } = window.courtWords, board = window.courtDraw;
 const T = (korean, english) => (window.courtLanguage() === "en" ? english : korean);
 const SHARED = document.body.classList.contains("shared"), PLAYER = SHARED ? "youtube-video" : "video";
 const quarters = new Map(), KEPT = 3, METRE = 40;          // quarters in memory: about 10 MB each
-let open = null;      // { box, video, svg, button, job, at, plays, play, on }
+const TAIL = 2;       // a play ends with the shot: the ball still has to drop
+let open = null;      // { box, video, svg, button, job, at, end, before, plays, play, on }
 
 const sameClip = (button) => button.dataset.watch === open.job && button.dataset.at === open.at && button.dataset.title === open.title;
 
@@ -31,7 +32,8 @@ function words() {
 function drawFrame() {
   if (!open?.plays) return;
   const { video, svg, on } = open, at = video.readyState ? video.currentTime : Number(open.at);
-  const play = open.plays.find((one) => at >= one.start_t && at < one.end_t) || open.play
+  const shown = open.end && at >= open.end - 0.05 && at <= open.end + TAIL + 0.5 ? open.end - 0.05 : at;      // not the next play yet
+  const play = open.plays.find((one) => shown >= one.start_t && shown < one.end_t) || open.play
     || open.plays.find((one) => one.start_t <= Number(open.at) + 0.5 && one.end_t > Number(open.at)) || null;
   open.box.querySelector(".play-none").hidden = !!play;
   svg.classList.toggle("hidden", !play);
@@ -45,8 +47,16 @@ function drawFrame() {
   }
   svg.lastElementChild.innerHTML = board.drawBoard(play, Math.min(Math.max(at, play.start_t), play.end_t), board.courtX(length), (metres) => (15 - metres) * METRE + METRE, on);
 }
+// Pauses once when the play is over. Playing on from there, or jumping past it, is the user's choice.
+function stopAtEnd() {
+  if (!open?.end) return;
+  const { video, before } = open, at = video.currentTime, stop = open.end + TAIL;
+  open.before = at;
+  if (!video.paused && before < stop && at >= stop && at - before < 2) video.pause();
+}
 function follow() {
   if (!open) return;
+  stopAtEnd();
   drawFrame();
   if (!open.video.paused) requestAnimationFrame(follow);
 }
@@ -62,12 +72,12 @@ function step(by) {
 async function watchPlay(button) {
   if (open && sameClip(button)) return closePlay();      // a second press closes it
   closePlay();
-  const box = document.createElement("li"), { watch: job, at, title } = button.dataset;
+  const box = document.createElement("li"), { watch: job, at, end, title } = button.dataset;
   box.className = "play-view";
   box.innerHTML = `<div class="play-pair"><${PLAYER} controls playsinline preload="auto"></${PLAYER}><div class="play-court"><svg class="hidden" preserveAspectRatio="xMidYMid meet" role="img"></svg><p class="hint play-none"></p></div></div>
     <div class="play-steps"><button class="btn ghost small" type="button"></button><span class="chip">-</span><button class="btn ghost small" type="button"></button><span class="play-keys"></span><button class="btn ghost small" type="button" data-close></button></div>`;
   const video = box.querySelector(PLAYER), svg = box.querySelector("svg"), [prev, next] = box.querySelectorAll(".play-steps .btn");
-  const mine = open = { box, video, svg, job, at, title, plays: null, play: null, on: { id: "pv", step: box.querySelector(".chip"), prev, next, svg, playing: () => !video.paused } };
+  const mine = open = { box, video, svg, job, at, end: Number(end) || null, before: Number(at), title, plays: null, play: null, on: { id: "pv", step: box.querySelector(".chip"), prev, next, svg, playing: () => !video.paused } };
   svg.setAttribute("aria-label", T("작전판", "Coach's board"));
   box.querySelector(".play-none").textContent = T("작전판을 불러오는 중…", "Loading the coach's board…");
   prev.disabled = next.disabled = true;
@@ -77,6 +87,7 @@ async function watchPlay(button) {
   box.querySelector("[data-close]").addEventListener("click", closePlay);
   video.addEventListener("loadedmetadata", () => { video.currentTime = Number(at); video.play()?.catch?.(() => {}); }, { once: true });
   video.addEventListener("play", follow);
+  video.addEventListener("timeupdate", stopAtEnd);          // also while the tab is in the background
   for (const kind of ["seeked", "pause"]) video.addEventListener(kind, drawFrame);
   video.src = `/api/jobs/${job}/video/annotated`;
   button.closest("li").after(box);

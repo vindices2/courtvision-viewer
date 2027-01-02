@@ -506,7 +506,7 @@ input[type="range"] { accent-color: var(--act); width: 100%; }
 @media (max-width: 900px) { .with-video .court-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* whole game: quarters */
-.game-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.game-grid:not(:has(> .section-still:not(.hidden))) { grid-template-columns: minmax(0, 1fr) !important; } .game-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
 .game-grid.hidden { display: none; }
 .section-table td, .section-table th { text-align: left; white-space: nowrap; }
 .section-table input { width: 84px; min-height: 0; padding: 5px 8px; font-size: 12.5px; }
@@ -943,7 +943,7 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
   .g-cup, .g-cup:has(span + span:empty) { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) !important; margin-right: 56px; gap: 0; }
   .g-day { align-self: start; } .g-rows .btn.plain { align-self: start; }
 }
-/* the quarters of a game on a phone: scores and the button first (arrangeSections in app.js), all in view */
+/* the quarters of a game on a phone: all in view */
 @media (max-width: 768px) {
   .section-table :is(th, td) { padding-inline: 6px; }
   .section-table th.score { min-width: 70px; padding-block: 8px; line-height: 1.35; }
@@ -1103,3 +1103,5 @@ input.name-field[type] { width: 130px; min-height: 26px; margin-left: 8px; paddi
 .play-court { display: grid; align-items: center; min-width: 0; } .play-court svg { display: block; width: 100%; height: auto; border-radius: 8px; } .play-court svg.hidden { display: none; } .play-court .hint { margin: 0; text-align: center; }
 .play-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; } .play-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 auto 0 8px; }
 @media (max-width: 768px) { .play-pair { grid-template-columns: minmax(0, 1fr); } .play-keys { order: 5; margin: 0; } .play-steps [data-close] { margin-left: auto; } }
+/* the quarters of a game stand at the top: scores and button close together at the left */
+#gameGrid { margin-top: 12px; } @media (min-width: 769px) { .section-table :is(th, td) { padding-inline: 14px; } .section-table :is(th, td):last-child { width: 100%; } .section-table th.help.score { white-space: nowrap; } }

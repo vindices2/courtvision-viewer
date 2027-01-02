@@ -21,7 +21,7 @@
 .shared :is(.guess, [data-unseen], .board-key.screen), .shared #playDefenseFilter { display: none !important; }
 youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%; border: 0; }
 .shared .video-card:not([data-view="both"]) .video-wrap { aspect-ratio: 16 / 9; }
-.shared #gameBox { margin-top: 0; }
+.shared #gameBox { margin-top: 0; order: -1; } .shared #gameCard:not(.hidden) { display: flex; flex-direction: column; }      /* its quarters are the buttons at the top */
 .no-video { display: grid; place-content: center; gap: 6px; height: 100%; margin: 0; text-align: center; color: var(--muted); }
 
 #sharedEdits summary { cursor: pointer; font-weight: 600; }

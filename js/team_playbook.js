@@ -7,9 +7,9 @@ const { api, toast, escapeHtml: safe, fmtTime, openJob, seekTo, goHome } = windo
 const { watchPlay, closePlay, keepPlay } = window.courtPlay;
 const T = (korean, english) => (window.courtLanguage() === "en" ? english : korean);
 const body = document.body, SHARED = body.classList.contains("shared");      // there: only plays the user named or confirmed
-const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (라인 불분명)", "Throw-in, line not clear"], press_break: ["프레스 돌파", "Press break"] };
+const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (위치 불분명)", "Throw-in, line not clear"], press_break: ["프레스 돌파", "Press break"] };
 // FIBA: a throw-in is taken from the sideline or from the endline (pipeline/play_kinds.py)
-const LINES = { sideline: ["사이드라인 드로인", "Sideline throw-in"], frontcourt_endline: ["프런트코트 엔드라인 드로인", "Frontcourt endline throw-in"], backcourt_endline: ["백코트 엔드라인 드로인", "Backcourt endline throw-in"] };
+const LINES = { sideline: ["사이드라인 드로인", "Sideline throw-in"], frontcourt_endline: ["엔드라인 드로인", "Frontcourt endline throw-in"], backcourt_endline: ["백코트 엔드라인 드로인", "Backcourt endline throw-in"] };
 const opened = new Set();
 let alike = [], looking = false, teams = null, team = localStorage.getItem("cv-fives-team") || "LM", against = "", jobsSeen = "", stale = true, asking = false, learned = {};
 
@@ -26,7 +26,7 @@ const addressOf = (on) => {
 };
 const shown = () => teams?.find((each) => each.name === team) || teams?.[0];
 const clock = (seconds) => fmtTime(Math.floor(seconds)).replace(/\.\d$/, "");
-const nameOf = (play) => play.name || (play.kind === "inbound" && LINES[play.line] ? T(...LINES[play.line]) : KINDS[play.kind] ? T(...KINDS[play.kind]) : T("직접 넣은 플레이", "Added by you"));
+const nameOf = (play) => play.name || (play.kind === "inbound" && LINES[play.line] ? T(...LINES[play.line]) : KINDS[play.kind] ? T(...KINDS[play.kind]) : T("직접 추가한 플레이", "Added by you"));
 const quarterOf = (play) => T(`${play.quarter}Q`, `Q${play.quarter}`);
 const FOUND_BY_RULE = ["Five", "L"]; // the other names were given by the user
 const times = (count) => T(`${count}번`, count === 1 ? "once" : `${count} times`);
@@ -43,10 +43,10 @@ function groupsOf(plays) {
 }
 
 function row(play, ask) {
-  const result = ask ? "" : !play.finished ? T("끝까지 하지 못함", "Not finished") : play.points ? T(`${play.points}점`, `${play.points} ${play.points === 1 ? "point" : "points"}`) : T("득점 없음", "No points");
+  const result = ask ? "" : !play.finished ? T("미완성", "Not finished") : play.points ? T(`${play.points}점`, `${play.points} ${play.points === 1 ? "point" : "points"}`) : T("득점 없음", "No points");
   const answer = (yes, word) => `<button class="btn ghost small" type="button" data-answer="${yes ? "yes" : "no"}" data-play='${safe(JSON.stringify({ job: play.job, name: play.name, team: play.side, start: play.start, end: play.end }))}'>${word}</button>`;
   const from = play.from ?? play.start;
-  return `<li class="book-row"><button class="btn ghost small" type="button" data-watch="${safe(play.job)}" data-at="${from}"${play.board === false ? " data-noboard" : ""} data-title="${safe(`${team} ${nameOf(play)}, vs ${play.against} ${quarterOf(play)} ${clock(from)}`)}">▶ ${clock(from)}</button>
+  return `<li class="book-row"><button class="btn ghost small" type="button" data-watch="${safe(play.job)}" data-at="${from}" data-end="${play.end}"${play.board === false ? " data-noboard" : ""} data-title="${safe(`${team} ${nameOf(play)}, vs ${play.against} ${quarterOf(play)} ${clock(from)}`)}">▶ ${clock(from)}</button>
     <span class="book-where"><span translate="no">vs ${safe(play.against)}${play.title ? `, ${safe(play.title)}` : ""}</span> ${quarterOf(play)}</span>
     ${ask ? `<span>${T(`${safe(play.name)} 플레이인가요?`, `Is this ${safe(play.name)}?`)}</span> ${answer(true, T("예", "Yes"))} ${answer(false, T("아니요", "No"))}` : `<span class="book-result">${result}</span>
     <button class="btn plain small" type="button" data-open="${safe(play.job)}" data-at="${from}">${T("쿼터 열기", "Open quarter")}</button>${!SHARED && play.name && !FOUND_BY_RULE.includes(play.name) ? answer(false, T("이름 삭제", "Remove name")) : ""}`}</li>`;
@@ -74,8 +74,8 @@ function drawPage() {
     ${inOrder.length ? `<div class="book-list">${inOrder.map(({ key, label, plays, asks }) => {
     const open = opened.has(key), done = plays.filter((play) => play.finished), scored = done.filter((play) => play.points).length, broken = plays.length - done.length;
     return `<section class="book-group"><button class="book-head" type="button" data-group="${safe(key)}" aria-expanded="${open}"><b>${safe(label)}</b>
-        <span>${T(`${times(done.length)} 시도, ${times(scored)} 득점`, `Run ${times(done.length)}, scored ${times(scored)}`)}</span>
-        <span class="hint">${[broken ? T(`끝까지 하지 못함 ${broken}번`, `${broken} not finished`) : "", asks.length ? T(`확인할 장면 ${asks.length}개`, `${asks.length} to check`) : ""].filter(Boolean).join(", ")}</span></button>
+        <span>${T(`${done.length}회 시도, ${scored ? `${scored}회 득점` : "득점 없음"}`, `Run ${times(done.length)}, scored ${times(scored)}`)}</span>
+        <span class="hint">${[broken ? T(`미완성 ${broken}회`, `${broken} not finished`) : "", asks.length ? T(`확인할 장면 ${asks.length}개`, `${asks.length} to check`) : ""].filter(Boolean).join(", ")}</span></button>
       ${open ? `<ul class="who-list">${plays.map((play) => row(play, false)).join("")}${asks.map((play) => row(play, true)).join("")}</ul>` : ""}</section>`;
   }).join("")}</div>` : `<p class="hint">${T("플레이북에 들어갈 플레이가 없습니다.", "No plays for the playbook here.")}</p>`}`;
   if (!SHARED) drawAlike(page, one.name);
@@ -97,7 +97,7 @@ function drawAlike(page, name) {
   page.insertAdjacentHTML("beforeend", `<section class="book-alike"><h2>${T("비슷한 플레이", "Look-alike plays")}</h2>
     <p class="hint">${mine.length ? T("선수들의 움직임이 서로 비슷한 공격입니다. 같은 플레이라면 이름을 붙이세요. 플레이가 아닌 장면은 체크를 해제하세요.", "Possessions in which the players move alike. If it is a play, give it a name. Clear the box of any clip that does not belong.") : T("비슷한 플레이를 찾는 중입니다.", "Looking for plays that look alike.")}</p>
     ${mine.map((group) => [group, begun.get(keyOf(group)) || { off: [], name: "" }]).map(([group, kept]) => `<form class="book-group" data-alike="${alike.indexOf(group)}"><ul class="who-list">${group.plays.map((play, index) => `<li class="book-row"><input type="checkbox" name="play" value="${index}"${kept.off.includes(index) ? "" : " checked"} aria-label="${T("이 플레이에 포함", "Belongs to this play")}">
-      <button class="btn ghost small" type="button" data-watch="${safe(play.job)}" data-at="${play.t}" data-title="${safe(`${name} vs ${play.against} ${quarterOf(play)} ${clock(play.t)}`)}">▶ ${clock(play.t)}</button>
+      <button class="btn ghost small" type="button" data-watch="${safe(play.job)}" data-at="${play.t}" data-end="${play.end}" data-title="${safe(`${name} vs ${play.against} ${quarterOf(play)} ${clock(play.t)}`)}">▶ ${clock(play.t)}</button>
       <span class="book-where"><span translate="no">vs ${safe(play.against)}${play.title ? `, ${safe(play.title)}` : ""}</span> ${quarterOf(play)}</span></li>`).join("")}</ul>
       <div class="alike-name"><input type="text" name="name" maxlength="40" required value="${safe(kept.name)}" placeholder="${T("플레이 이름", "Name of the play")}" aria-label="${T("플레이 이름", "Name of the play")}">
         <button class="btn small" type="submit">${T("이름 저장", "Save name")}</button><button class="btn ghost small" type="button" data-noplay>${T("플레이 아님", "Not a play")}</button></div></form>`).join("")}</section>`);
@@ -107,7 +107,7 @@ async function answerAlike(form, name) {
   const group = alike[Number(form.dataset.alike)], chosen = [...form.querySelectorAll("[name=play]:checked")].map((box) => group.plays[Number(box.value)]);
   const plays = (name ? chosen : group.plays).map(({ job, side, t, end }) => ({ job, side, t, end }));
   document.activeElement?.blur();
-  if (!plays.length) return toast(T("장면을 하나 이상 고르세요.", "Choose at least one clip."), "error");
+  if (!plays.length) return toast(T("장면을 하나 이상 선택하세요.", "Choose at least one clip."), "error");
   try {
     alike = (await api("/api/look-alikes", { method: "PUT", body: JSON.stringify({ name, plays }) })).groups;
     await load();

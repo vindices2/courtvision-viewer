@@ -128,7 +128,7 @@ function readMoment(text) {                       // a moment that was typed in;
     return null;
   }
   const time = window.courtClock ? window.courtClock.read(typed) : typed;
-  if (time === null) toast("이 쿼터에 없는 시간입니다. 유튜브 영상의 시간으로 적으세요", "error");
+  if (time === null) toast("이 쿼터에 없는 시간입니다. 유튜브 영상의 시간으로 입력하세요", "error");
   return time;
 }
 const pct = (value) => `${Math.round((Number(value) || 0) * 100)}%`;
@@ -529,6 +529,7 @@ async function openJob(jobId, opts = {}) {
     $("#sectionStill").removeAttribute("src");
     // nothing of the game that was open before, and no button before its state is known
     ["#gameStart", "#gameStop", "#gameGrid", "#gameBox", "#addSection", "#gameScanWrap"].forEach((selector) => $(selector).classList.add("hidden"));
+    $(".section-still").classList.add("hidden");
     $("#gameNote").textContent = "불러오는 중…";
     $("#gameNote").classList.add("working");
     $("#opening").classList.add("hidden");
@@ -726,7 +727,7 @@ const cutsText = (cuts) => (cuts || []).map(([start, end]) => `${shortTime(start
 function parseCuts(text) {
   return text.split(",").map((part) => part.trim()).filter(Boolean).map((part) => {
     const ends = part.split(/[-–~]/).map((end) => parseTimeToSec(end));
-    if (ends.length !== 2 || ends.some((end) => end === null || Number.isNaN(end))) throw new Error("타임아웃은 8:39-9:37 처럼 적으세요");
+    if (ends.length !== 2 || ends.some((end) => end === null || Number.isNaN(end))) throw new Error("타임아웃은 8:39-9:37처럼 입력하세요");
     return ends;
   });
 }
@@ -743,7 +744,7 @@ async function updateGame(id) {
   $("#gameNote").textContent = finished ? "모든 쿼터 분석이 끝났습니다. 쿼터를 열면 영상과 플레이를 볼 수 있습니다." : game.converting ? "이 영상은 분석기가 읽지 못하는 형식이라 먼저 변환하는 중입니다… (긴 경기는 20분쯤 걸립니다)"
     : game.scanning ? "점수판을 읽어 쿼터와 타임아웃을 찾는 중입니다… (몇 분 걸립니다)"
     : game.error ? `쿼터를 찾지 못했습니다: ${game.error}`
-    : !game.readable ? "점수판을 읽을 수 없습니다. 영상을 보며 쿼터마다 시작과 끝 시간을 직접 적어 주세요."
+    : !game.readable ? "점수판을 읽을 수 없습니다. 영상을 보며 쿼터마다 시작과 끝 시간을 직접 입력해 주세요."
     : "시간을 확인하고 필요하면 고치세요. 그다음 아래에서 코트를 맞추고 분석을 시작하세요.";
   $("#gameNote").classList.toggle("working", Boolean(game.converting || game.scanning));
   ["#gameGrid", "#addSection"].forEach((selector) => $(selector).classList.toggle("hidden", game.scanning));
@@ -766,22 +767,6 @@ async function updateGame(id) {
 
 const scoreOf = (names, home, away) => `<span class="score-line"><span translate="no">${escapeHtml(names?.home || "Home")}</span> <b>${home} : ${away}</b> <span translate="no">${escapeHtml(names?.away || "Away")}</span></span>`;
 
-// On a phone the scores and the button come before the times, which are seldom needed
-const PHONE = window.matchMedia("(max-width: 768px)");
-const SECTION_COLUMNS = { wide: [0, 1, 2, 3, 4, 5, 6], phone: [0, 4, 5, 6, 1, 2, 3] };
-function arrangeSections() {
-  const order = SECTION_COLUMNS[PHONE.matches ? "phone" : "wide"];
-  $$(".section-table tr").forEach((row) => {
-    const cells = [...row.cells];
-    cells.forEach((cell, index) => { cell.dataset.column ??= index; });
-    const column = (number) => cells.find((cell) => Number(cell.dataset.column) === number);
-    row.append(...order.map(column).filter(Boolean));
-    const open = row.querySelector("[data-open]");
-    if (open) PHONE.matches ? open.parentElement.prepend(open, " ") : open.parentElement.append(" ", open);
-  });
-}
-PHONE.addEventListener("change", arrangeSections);
-
 function renderSections() {
   if ($("#sectionRows").contains(document.activeElement) && document.activeElement.matches("input")) {
     state.game.sections = state.game.sections.slice();
@@ -799,18 +784,18 @@ function renderSections() {
   $("#sectionRows").innerHTML = state.game.sections.map((section, index) => {
     const locked = section.job ? "disabled" : "";
     const field = (name, value, label) => `<input type="text" data-row="${index}" data-field="${name}" value="${value}" aria-label="${label}" ${locked} />`;
+    // the scores and the button first: the times are seldom needed
     return `<tr>
       <td>${section.quarter}Q</td>
-      <td>${field("start", shortTime(section.start), "시작")}</td><td>${field("end", shortTime(section.end), "끝")}</td>
-      <td>${field("cuts", cutsText(section.cuts), "제외할 구간 (타임아웃)")}</td>
       <td class="score">${board(section.score)}</td><td class="score">${score(section.job?.points)}</td>
       <td>${section.job
-        ? `<span class="chip ${isActive(section.job.status) ? "good" : section.job.status === "failed" ? "bad" : ""}">${QUARTER_IS[section.job.status] || section.job.status}${isActive(section.job.status) ? ` ${Math.round(section.job.progress)}%` : ""}</span>
-           <button class="btn ghost small" data-open="${section.job.id}">열기</button>`
+        ? `<button class="btn ghost small" data-open="${section.job.id}">열기</button>
+           <span class="chip ${isActive(section.job.status) ? "good" : section.job.status === "failed" ? "bad" : ""}">${QUARTER_IS[section.job.status] || section.job.status}${isActive(section.job.status) ? ` ${Math.round(section.job.progress)}%` : ""}</span>`
         : `<button class="btn ghost small" data-run="${section.quarter}" title="이 쿼터만 분석합니다">분석</button>
-           <button class="icon-btn" data-drop="${index}">삭제</button>`}</td></tr>`;
+           <button class="icon-btn" data-drop="${index}">삭제</button>`}</td>
+      <td>${field("start", shortTime(section.start), "시작")}</td><td>${field("end", shortTime(section.end), "끝")}</td>
+      <td>${field("cuts", cutsText(section.cuts), "제외할 구간 (타임아웃)")}</td></tr>`;
   }).join("");
-  arrangeSections();
   $$("#sectionRows input").forEach((input) => {
     input.addEventListener("focus", () => showSectionStill(input.value));
     input.addEventListener("change", () => { showSectionStill(input.value); saveSections(); });
@@ -825,6 +810,7 @@ function renderSections() {
 function showSectionStill(text) {
   const timeS = parseTimeToSec(text.split(/[-–~,]/)[0]);
   if (timeS === null || Number.isNaN(timeS)) return;
+  $(".section-still").classList.remove("hidden");            // no empty picture before a time is chosen
   $("#sectionStill").src = `/api/jobs/${state.jobId}/frame?t=${timeS}&width=640`;
   $("#sectionTime").textContent = shortTime(timeS);
 }
@@ -835,7 +821,7 @@ async function saveSections(rows = null) {
       if (section.job) return section;
       const value = (name) => $(`#sectionRows [data-row="${index}"][data-field="${name}"]`).value;
       const [start, end] = [parseTimeToSec(value("start")), parseTimeToSec(value("end"))];
-      if ([start, end].some((timeS) => timeS === null || Number.isNaN(timeS))) throw new Error("시간은 8:39 처럼 적으세요");
+      if ([start, end].some((timeS) => timeS === null || Number.isNaN(timeS))) throw new Error("시간은 8:39처럼 입력하세요");
       return { ...section, start, end, cuts: parseCuts(value("cuts")) };
     });
     state.game = await api(`/api/jobs/${state.jobId}/sections`, { method: "PUT", body: JSON.stringify({ sections: rows }) });
@@ -916,12 +902,12 @@ function gameOpenRow(row, id, name) {
     return `<li><button class="btn ghost small" data-moment="${event.t}" data-quarter="${quarter.id}">▶ <span translate="no">${quarterName(quarter.id)}</span> ${fmtMoment(event.t, quarter.id)}</button>
       <span class="event-type ${eventTone(event.type)}">${eventLabel(event)}</span>
       <span class="muted">${isShot(event) && shotKind(event) !== "ft" ? shotKind(event) : ""}${helper != null ? ` #${helper}` : ""}</span>
-      <select data-give="${event.id}" data-quarter="${quarter.id}" ${help ? "data-helper" : ""} aria-label="선수 고르기"><option value="">${help ? "어시스트 없음" : "미지정"}</option>${
+      <select data-give="${event.id}" data-quarter="${quarter.id}" ${help ? "data-helper" : ""} aria-label="선수 선택"><option value="">${help ? "어시스트 없음" : "미지정"}</option>${
         teamOptions(quarter.tracks.find((track) => track.track_id === who)?.team || event.team, who, quarter.tracks)}</select></li>`;
   }).join("");
   return `<tr class="who-row"><td colspan="${STAT_COLUMNS.length + 1}">
     <p class="stat-head"><b>${name}</b> <b>${open.key ? STAT_COLUMNS.find(([column]) => column === open.key)[1] : ""}</b></p>
-    <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 선수가 없거나 틀렸으면 여기서 고르세요.</p>
+    <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 선수가 없거나 틀렸으면 여기서 선택하세요.</p>
     <ul class="who-list">${list || `<li class="hint">이 줄에 남은 플레이가 없습니다.</li>`}</ul></td></tr>`;
 }
 
@@ -1381,11 +1367,11 @@ function whoRow(player) {
   const events = momentsOf(player).map((event) => `<li>
       <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtMoment(event.t)}</button>
       <span class="event-type ${eventTone(event.type)}">${eventLabel(event)}</span>
-      <select data-give="${event.id}" aria-label="선수 고르기"><option value="">선수 고르기</option>${pick}</select></li>`).join("");
+      <select data-give="${event.id}" aria-label="선수 선택"><option value="">선수 선택</option>${pick}</select></li>`).join("");
   const seen = (trackOf(player)?.seen || []).filter(([start, end]) => end - start >= 1)
     .map(([start, end]) => `<button class="btn ghost small" data-watch="${start}" data-lead="0">${fmtMoment(start)}–${fmtMoment(end)}</button>`).join("");
   return `<tr class="who-row"><td colspan="${STAT_COLUMNS.length + 1}">
-    <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 누구인지 알면 선수를 고르세요.</p>
+    <p class="hint">시간을 누르면 영상이 그 순간 조금 전부터 재생됩니다. 누구인지 알면 선수를 선택하세요.</p>
     <ul class="who-list">${events || `<li class="hint">이 줄에 남은 플레이가 없습니다.</li>`}</ul>
     ${seen ? `<p class="hint">번호를 읽지 못한 선수가 화면에 나온 시간 (여러 선수일 수 있습니다)</p><div class="who-seen">${seen}</div>` : ""}
   </td></tr>`;
@@ -1442,7 +1428,7 @@ function statRow(row, id) {
       <button class="btn ghost small" data-watch="${event.t}">▶ ${fmtMoment(event.t)}</button>
       <span class="event-type ${eventTone(event.type)}">${eventLabel(event)}</span>
       <span class="muted">${isShot(event) && shotKind(event) !== "ft" ? shotKind(event) : ""}${helped(event, key) ? ` ${escapeHtml(eventPlayer(event))}` : ""}</span>
-      <select data-give="${event.id}" ${helped(event, key) ? "data-helper" : ""} aria-label="선수 고르기"><option value="">${helped(event, key) ? "어시스트 없음" : "미지정"}</option>${teamOptions(event.team || row.team, doer(event, key))}</select>
+      <select data-give="${event.id}" ${helped(event, key) ? "data-helper" : ""} aria-label="선수 선택"><option value="">${helped(event, key) ? "어시스트 없음" : "미지정"}</option>${teamOptions(event.team || row.team, doer(event, key))}</select>
       <button class="btn ghost small" data-fix="${event.id}">수정</button></li>`).join("");
   const name = id.startsWith("total:") ? teamName(row.team) : row.jersey_number != null ? `#${row.jersey_number}` : typedName(trackOf(row) || {}) || (isTeamRow(row) ? "팀" : "미지정");
   return `<tr class="who-row"><td colspan="${STAT_COLUMNS.length + 1}">
@@ -1462,7 +1448,7 @@ function questionRow(question) {
       <span class="t">${fmtMoment(question.t)}</span>
       <div><span class="event-type check">확인 필요</span>${question.team ? ` · ${escapeHtml(teamName(question.team))}` : ""}
         <p>${QUESTION[question.question] || ""}</p>
-        <div class="ask-row">${question.team ? `<select data-asked aria-label="선수 고르기"><option value="">미지정</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
+        <div class="ask-row">${question.team ? `<select data-asked aria-label="선수 선택"><option value="">미지정</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
         ${(question.options || []).map((option) => `<button class="btn ghost small" data-answer="${option.answer}" title="${escapeHtml(means(option))}">${escapeHtml(answerLabel(option))}</button>`).join("")}</div></div>
     </div>`;
 }
@@ -1486,7 +1472,7 @@ function keptRow(question) {
       <div><span class="event-type check">확인 필요</span>${question.team ? ` · ${escapeHtml(teamName(question.team))}` : ""}
         <p>재분석 후 수정 내용을 어느 플레이에 적용할지 확실하지 않습니다.</p>
         <p><span>내 수정</span>: <b><span>${EVENT_LABEL[was.type] || ""}</span>${who(was.number)}</b>${was.removed ? ` <span>삭제함</span>` : ""}</p>
-        <div class="ask-row">${question.team && !was.removed ? `<select data-asked aria-label="선수 고르기"><option value="">미지정</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
+        <div class="ask-row">${question.team && !was.removed ? `<select data-asked aria-label="선수 선택"><option value="">미지정</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
         ${options.map((option) => `<button class="btn ghost small" data-answer="${option.answer}">${escapeHtml(label(option))}</button>`).join("")}</div></div>
     </div>`;
 }
@@ -1634,6 +1620,7 @@ function playKind(event) {
     return made ? "2점슛 성공" : "2점슛 실패";
   }
   if (event.type === "rebound" && !ofTeam(event)) return event.rebound_type === "offensive" ? "공격 리바운드" : "수비 리바운드";
+  if (event.type === "pass" && event.handoff) return "핸드오프";
   return eventLabel(event);
 }
 // The score after each basket: of the game, or of this quarter when an earlier one is missing
@@ -1692,7 +1679,7 @@ function renderEvents() {
     return;
   }
   if (!events.length) {
-    list.innerHTML = `<p class="hint">플레이가 없습니다. 빠진 플레이는 “플레이 추가”로 넣으세요.</p>`;
+    list.innerHTML = `<p class="hint">플레이가 없습니다. 빠진 플레이가 있으면 “플레이 추가”를 누르세요.</p>`;
     return;
   }
   const score = runningScore();
@@ -1931,7 +1918,7 @@ function renderSuggested() {
       <button type="button" data-frame="${still.time_s}" class="${anchoredAt(still.time_s) ? "done" : ""}${frameTime === still.time_s ? " current" : ""}">
         <img src="/api/jobs/${state.jobId}/frame?t=${still.time_s}&width=240" alt="" />
         <span>${anchoredAt(still.time_s) ? "✓" : index + 1} · ${fmtTime(still.time_s)}</span></button>`).join("")}</div>`
-    : `<p class="hint">추천 프레임을 찾지 못했습니다. 슬라이더로 직접 골라 주세요.</p>`;
+    : `<p class="hint">추천 프레임을 찾지 못했습니다. 슬라이더로 직접 선택해 주세요.</p>`;
   $$("[data-frame]").forEach((button) => button.addEventListener("click", () => openSuggested(Number(button.dataset.frame))));
 }
 
@@ -2462,7 +2449,7 @@ function renderPlays() {
     const def = play.defense_formation && play.defense_formation !== "unknown"
       ? ` · ${DEFENSE_LABEL[play.defense_formation] || play.defense_formation}${play.defense_confidence != null ? ` (${pct(play.defense_confidence)})` : ""}`
       : play.defense_formation ? " · 수비 불확실" : "";
-    const why = kind ? `<span class="p-sub p-kind"><span>${escapeHtml(kind.moved ? "직접 옮김" : kind.name || LINE_LABEL[kind.kind === "inbound" && kind.line] || KIND_LABEL[kind.kind] || "")}</span>${kind.finished ? "" : " <span>끝까지 하지 못함</span>"}</span>` : "";
+    const why = kind ? `<span class="p-sub p-kind"><span>${escapeHtml(kind.moved ? "직접 옮김" : kind.name || LINE_LABEL[kind.kind === "inbound" && kind.line] || KIND_LABEL[kind.kind] || "")}</span>${kind.finished ? "" : " <span>미완성</span>"}</span>` : "";
     const move = kind ? `<button class="btn ghost small" type="button" data-move="${play.id}">${kind.in_playbook ? "빼기" : "플레이북에 넣기"}</button>` : "";
     return `<div class="play-item ${state.selectedPlay?.id === play.id ? "active" : ""}" data-play="${play.id}">
       <span class="p-label"><span><span>${escapeHtml(playLabel(play))}</span>${play.review ? ` <span class="unreviewed">검토 전</span>` : ""}</span>${why}
@@ -2490,11 +2477,11 @@ function renderPlays() {
 
 // what belongs in the playbook and why the rest does not: pipeline/play_kinds.py
 const KIND_LABEL = {
-  set: "세트 플레이", inbound: "드로인 (라인 불분명)", fast_break: "속공", press_break: "프레스 돌파",
+  set: "세트 플레이", inbound: "드로인 (위치 불분명)", fast_break: "속공", press_break: "프레스 돌파",
   free_throws: "자유투", second_chance: "세컨드 찬스", lost: "슛 전에 공을 잃음", unclear: "화면에 잘 보이지 않음", open: "정해진 움직임 없음",
 };
 
-const LINE_LABEL = { sideline: "사이드라인 드로인", frontcourt_endline: "프런트코트 엔드라인 드로인", backcourt_endline: "백코트 엔드라인 드로인" };
+const LINE_LABEL = { sideline: "사이드라인 드로인", frontcourt_endline: "엔드라인 드로인", backcourt_endline: "백코트 엔드라인 드로인" };
 
 async function loadKinds() {
   const job = state.jobId;

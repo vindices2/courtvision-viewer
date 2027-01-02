@@ -18,7 +18,7 @@ const percent = (part, whole) => `${whole ? Math.round((100 * part) / whole) : 0
 
 /* ------------------------------------------------ shot profiles */
 const COLUMNS = () => [
-  ["shots", T("슛", "Shots"), T("자유투를 제외한 슛 시도 수입니다.", "Field goal attempts. Free throws are not included.")],
+  ["shots", T("슛", "Shots"), T("자유투를 제외한 야투 시도 수입니다.", "Field goal attempts. Free throws are not included.")],
   ["key", T("페인트존", "Key"), T("전체 슛 중 페인트존에서 던진 비율입니다. 성공률이 아닙니다.", "The percentage of a player's shots taken in the key. This is not the shooting percentage.")],
   ["mid", T("미드", "Mid"), T("전체 슛 중 페인트존과 3점 라인 사이에서 던진 비율입니다. 성공률이 아닙니다.", "The percentage of a player's shots taken between the key and the three-point line. This is not the shooting percentage.")],
   ["three", T("3점", "Three"), T("전체 슛 중 3점슛의 비율입니다. 성공률이 아닙니다.", "The percentage of a player's shots that are three-pointers. This is not the shooting percentage.")],

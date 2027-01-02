@@ -19,17 +19,17 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
 
-  <script src="js/theme.js?v=20270102zz"></script>
-  <link rel="stylesheet" href="css/styles.css?v=20270102zz" />
-  <script src="js/i18n.js?v=20270102zz"></script>
-  <script src="js/notes.js?v=20270102zz"></script>
-  <script src="js/fiba_rules.js?v=20270102zz"></script>
-  <link rel="stylesheet" href="css/shared.css?v=20270102zz" />
-  <script src="js/edits.js?v=20270102zz"></script>
-  <script src="js/edit_log.js?v=20270102zz"></script>
-  <script src="js/sign_in.js?v=20270102zz"></script>
-  <script src="js/requests.js?v=20270102zz"></script>
-  <script src="js/shared.js?v=20270102zz"></script>
+  <script src="js/theme.js?v=20270102zzf"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20270102zzf" />
+  <script src="js/i18n.js?v=20270102zzf"></script>
+  <script src="js/notes.js?v=20270102zzf"></script>
+  <script src="js/fiba_rules.js?v=20270102zzf"></script>
+  <link rel="stylesheet" href="css/shared.css?v=20270102zzf" />
+  <script src="js/edits.js?v=20270102zzf"></script>
+  <script src="js/edit_log.js?v=20270102zzf"></script>
+  <script src="js/sign_in.js?v=20270102zzf"></script>
+  <script src="js/requests.js?v=20270102zzf"></script>
+  <script src="js/shared.js?v=20270102zzf"></script>
 </head>
 <body class="shared">
   <header class="topbar">
@@ -100,6 +100,16 @@
       </div>
       <p class="hint" id="gameNote"></p>
       <div class="progress-bar hidden" id="gameScanWrap"><div class="progress-bar-fill" id="gameScanBar" style="width:0%"></div></div>
+      <div class="game-grid hidden" id="gameGrid">
+        <div class="table-scroll">
+          <table class="stat-table section-table">
+            <thead><tr><th>쿼터</th><th class="help score" title="쿼터 종료 시점의 점수판 점수입니다 (경기 시작부터 누적)"><span>누적 점수</span><small id="boardTeams" translate="no"></small></th><th class="help score" title="해당 쿼터의 득점만 집계한 값입니다 (영상 분석 결과)"><span>쿼터별 점수</span><small id="pointTeams" translate="no"></small></th><th></th><th class="help" title="영상에서의 시간입니다">시작 시간</th><th class="help" title="영상에서의 시간입니다">종료 시간</th><th class="help" title="영상에서의 시간입니다">제외할 구간 (타임아웃)</th></tr></thead>
+            <tbody id="sectionRows"></tbody>
+          </table>
+        </div>
+        <figure class="section-still hidden"><img id="sectionStill" alt="" /><figcaption id="sectionTime">시간을 누르면 그 장면이 보입니다</figcaption></figure>
+      </div>
+      <button class="btn ghost small hidden" id="addSection">+ 쿼터</button>
       <div class="hidden" id="gameBox">
         <div class="card-head">
           <h2>경기 전체 박스스코어</h2>
@@ -109,16 +119,6 @@
         <p class="hint">숫자를 누르면 모든 쿼터에서 그 장면들을 볼 수 있습니다. 등번호가 같은 선수는 쿼터를 합쳐 계산합니다.</p>
         <div class="fives" id="gameFives"></div>
       </div>
-      <div class="game-grid hidden" id="gameGrid">
-        <div class="table-scroll">
-          <table class="stat-table section-table">
-            <thead><tr><th>쿼터</th><th class="help" title="영상에서의 시간입니다">시작 시간</th><th class="help" title="영상에서의 시간입니다">종료 시간</th><th class="help" title="영상에서의 시간입니다">제외할 구간 (타임아웃)</th><th class="help score" title="쿼터 종료 시점의 점수판 점수입니다 (경기 시작부터 누적)"><span>누적 득점</span><small id="boardTeams" translate="no"></small></th><th class="help score" title="해당 쿼터의 득점만 집계한 값입니다 (영상 분석 결과)"><span>쿼터별 점수</span><small id="pointTeams" translate="no"></small></th><th></th></tr></thead>
-            <tbody id="sectionRows"></tbody>
-          </table>
-        </div>
-        <figure class="section-still"><img id="sectionStill" alt="" /><figcaption id="sectionTime">시간을 누르면 그 장면이 보입니다</figcaption></figure>
-      </div>
-      <button class="btn ghost small hidden" id="addSection">+ 쿼터</button>
     </section>
 
     <aside class="game-player hidden" id="gamePlayer" aria-label="장면 보기">
@@ -309,7 +309,7 @@
           </div>
         </div>
         <div class="calib-body hidden" id="calibBody">
-          <p class="hint">코트 전체가 보이지 않아도 됩니다. ① 코트 지도에서 화면에 보이는 지점을 고르고 ② 영상에서 같은 위치를 클릭하세요. 한 직선 위에 있지 않은 4점 이상이면 코트 라인이 영상 위에 바로 그려집니다. <b>양쪽 골대 화면에 하나씩</b> 기준 화면을 두고, 중앙 화면에는 하프라인 위 2–3점만 찍어 보정하면 가장 정확합니다.</p>
+          <p class="hint">코트 전체가 보이지 않아도 됩니다. ① 코트 지도에서 화면에 보이는 지점을 선택하고 ② 영상에서 같은 위치를 클릭하세요. 한 직선 위에 있지 않은 4점 이상이면 코트 라인이 영상 위에 바로 그려집니다. <b>양쪽 골대 화면에 하나씩</b> 기준 화면을 두고, 중앙 화면에는 센터라인 위 2–3점만 찍어 보정하면 가장 정확합니다.</p>
           <div class="calib-grid">
             <div class="calib-stage">
               <div class="calib-frames" id="calibFrames"></div>
@@ -404,7 +404,7 @@
             </label>
             <label class="toggle"><input type="checkbox" id="playVideoToggle" checked /><span>영상 함께 보기</span></label>
             <label class="toggle"><input type="checkbox" id="playBoxesToggle" checked /><span>영상에 박스 표시</span></label>
-            <label class="toggle"><input type="checkbox" id="boardToggle" /><span>코치 보드</span></label>
+            <label class="toggle"><input type="checkbox" id="boardToggle" /><span>작전판</span></label>
             <label class="toggle"><input type="checkbox" id="trailToggle" checked /><span>이동 궤적</span></label>
           </div>
         </div>
@@ -522,15 +522,15 @@
   </dialog>
 
   <div class="toast-wrap" id="toastWrap"></div>
-  <script src="js/app.js?v=20270102zz" type="module"></script>
-  <script src="js/time_wheel.js?v=20270102zz" type="module"></script>
-  <script src="js/court_view.js?v=20270102zz" type="module"></script>
-  <script src="js/some_games.js?v=20270102zz" type="module"></script>
-  <script src="js/names.js?v=20270102zz" type="module"></script>
-  <script src="js/team_stats.js?v=20270102zz" type="module"></script>
-  <script src="js/fives.js?v=20270102zz" type="module"></script>
-  <script src="js/mixes.js?v=20270102zz" type="module"></script>
-  <script src="js/play_viewer.js?v=20270102zz" type="module"></script>
-  <script src="js/team_playbook.js?v=20270102zz" type="module"></script>
+  <script src="js/app.js?v=20270102zzf" type="module"></script>
+  <script src="js/time_wheel.js?v=20270102zzf" type="module"></script>
+  <script src="js/court_view.js?v=20270102zzf" type="module"></script>
+  <script src="js/some_games.js?v=20270102zzf" type="module"></script>
+  <script src="js/names.js?v=20270102zzf" type="module"></script>
+  <script src="js/team_stats.js?v=20270102zzf" type="module"></script>
+  <script src="js/fives.js?v=20270102zzf" type="module"></script>
+  <script src="js/mixes.js?v=20270102zzf" type="module"></script>
+  <script src="js/play_viewer.js?v=20270102zzf" type="module"></script>
+  <script src="js/team_playbook.js?v=20270102zzf" type="module"></script>
 </body>
 </html>
