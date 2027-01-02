@@ -78,7 +78,7 @@ function draw() {
   if (teams) window.localNames.apply(teams);
   const one = teams?.find((each) => each.name === team) || teams?.[0];
   const now = one && PICKED.includes(tab) ? window.someGames.without(one, off.get(one.name)) : one, scrolled = $("#gamesList")?.scrollTop || 0;
-  const label = { fives: T("라인업", "Lineups"), shots: T("슛 위치", "Shot profiles"), mixes: T("유형 조합", "Style mixes"), try: T("시도해 볼 라인업", "Groups to try") };
+  const label = { fives: T("라인업", "Lineups"), shots: T("슛 위치", "Shot profiles"), mixes: T("유형 조합", "Style mixes"), try: T("시도해 볼 라인업", "Lineups to try") };
   const held = document.activeElement?.closest?.("#statsHead") ? document.activeElement.id : "";
   $("#statsHead").innerHTML = `${!teams ? `<p class="hint">${T("불러오는 중…", "Loading…")}</p>`
     : !one ? `<p class="hint">${T("아직 분석한 경기가 없습니다.", "No games have been analyzed yet.")}</p>` : `<div class="g-tools"><div class="g-sort"><label for="statsTeam">${T("팀", "Team")}</label>

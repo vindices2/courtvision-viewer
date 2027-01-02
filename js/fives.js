@@ -72,13 +72,13 @@ const ABOUT = (place) => [
   T("득점과 공격권: 당시 코트에 있던 5명의 기록으로 계산합니다.", "Points and possessions: credited to the five on the court at the time."),
   ...(SHARED ? [] : [
     T("상대 수비: 확실한 경우에만 지역방어와 대인방어로 구분합니다.", "Opponent defense: labeled zone or man-to-man only when it is clear."),
-    T("순위: 2분 이상 함께 뛴 라인업을 평점순으로 매깁니다.", "Rank: by rating, for groups with at least 2 minutes together.")]),
+    T("순위: 2분 이상 함께 뛴 라인업을 평점순으로 매깁니다.", "Rank: by rating, for lineups with at least 2 minutes together.")]),
   ...(place !== "all" ? [] : SHARED ? [] : [T("선수: 등번호가 바뀌어도 이름이 같으면 기록을 합칩니다.", "Players: tracked by name, even when the jersey number changes.")]),
   SHARED ? T("등번호를 잘못 읽은 경우 실제 기록과 다를 수 있습니다. 최근 수정 사항은 아직 반영되지 않았습니다.", "Stats may be off if a jersey number was misread. Recent corrections are not included yet.")
     : T("등번호를 잘못 읽었거나 득점을 놓친 경우 실제 기록과 다를 수 있습니다.", "Stats may be off if a jersey number was misread or a basket was missed.")];
 
 function heading(place) {
-  const open = !closed.has(place), title = SHARED ? T("라인업", "Five-player groups") : T("베스트 라인업", "Best five-player groups");
+  const open = !closed.has(place), title = SHARED ? T("라인업", "Lineups") : T("베스트 라인업", "Best lineups");
   return `<div class="fives-head"><h2>${place === "all" ? title : `<button type="button" data-closed="${place}" aria-expanded="${open}">${title}</button>`}</h2>
     <span class="info" tabindex="0" role="button" aria-label="${T("라인업 계산 방법", "How the stats are calculated")}">?<span class="info-tip" role="tooltip">
       <b>${T("어떻게 계산하나요?", "How are these stats calculated?")}</b>${ABOUT(place).map((line) => `<span>${line}</span>`).join("")}</span></span></div>`;
@@ -111,7 +111,7 @@ function table(place, groups, names) {
     return `<tr class="team-head"><th class="name">${dot ? `<i class="team-dot ${dot}"></i>` : ""}<span translate="no">${safe(title)}</span></th>${HEAD().map(([key, label, help, kind]) => `<th${kind ? ` class="${kind}"` : ""}${ariaSort(key, now)}>${term(label, help, now ? key : "", now)}</th>`).join("")}</tr>${
       rows.length ? "" : `<tr><td class="none" colspan="7">${T("등번호를 확인한 선수가 5명 미만이라 기록이 없습니다.", "Not available: fewer than five jersey numbers were read.")}</td></tr>`}${
       draw(unfolded.has(all) ? listed : listed.slice(0, most))}${more > 0 ? button(all, T(`${more}개 더 보기`, `Show ${more} more`), T("간단히 보기", "Show fewer")) : ""}${
-      short.length ? button(brief, T(`2분 미만 라인업 ${short.length}개 보기`, `Show ${short.length} ${short.length === 1 ? "group" : "groups"} under 2 minutes`), T("2분 미만 라인업 숨기기", "Hide groups under 2 minutes")) : ""}${
+      short.length ? button(brief, T(`2분 미만 라인업 ${short.length}개 보기`, `Show ${short.length} ${short.length === 1 ? "lineup" : "lineups"} under 2 minutes`), T("2분 미만 라인업 숨기기", "Hide lineups under 2 minutes")) : ""}${
       unfolded.has(brief) ? draw(now ? inOrder(short) : short) : ""}`;
   }).join("")}</tbody></table></div>`;
 }
@@ -122,7 +122,7 @@ function drawBox(place) {
   const { rows, order, teams, players } = have;
   const names = Object.fromEntries(players.filter((player) => player.jersey_number != null && player.name !== `#${player.jersey_number}`).map((player) => [`${player.team}-${player.jersey_number}`, player.name]));
   fill(box, place, `${
-    table(place, order.map((side) => ({ id: side, title: teams[side], dot: side, rows: rows.filter((row) => row.team === side) })), names)}${note(rows)}<p class="hint">${SHARED ? T("라인업을 누르면 계산 과정을 볼 수 있습니다.", "Select a group to see how its stats were calculated.") : T("라인업을 누르면 계산 과정과 함께 뛴 장면을 볼 수 있습니다.", "Select a group to see how its stats were calculated and watch its time on the court.")} ${HOVER()}</p>`);
+    table(place, order.map((side) => ({ id: side, title: teams[side], dot: side, rows: rows.filter((row) => row.team === side) })), names)}${note(rows)}<p class="hint">${SHARED ? T("라인업을 누르면 계산 과정을 볼 수 있습니다.", "Select a lineup to see how its stats were calculated.") : T("라인업을 누르면 계산 과정과 함께 뛴 장면을 볼 수 있습니다.", "Select a lineup to see how its stats were calculated and watch its time on the court.")} ${HOVER()}</p>`);
 }
 
 /* The players of a row on the first page: names, since numbers change from game to game. */
@@ -143,7 +143,7 @@ function nameless({ players, games }) {
 }
 
 /* Above the table: what it shows, and how the players are written. */
-const lead = () => `<p class="hint fives-about">${T("같은 5명이 함께 뛰는 동안 팀이 올린 기록입니다.", "How the team performed with each group of five on the court.")}</p>`;
+const lead = () => `<p class="hint fives-about">${T("같은 5명이 함께 뛰는 동안 팀이 올린 기록입니다.", "How the team performed with each five-player lineup on the court.")}</p>`;
 const showTabs = () => `<div class="g-sort"><span>${T("선수 표시", "Show players as")}</span><div class="tabs segmented show-tabs" role="group">${
   [["numbers", T("번호", "Numbers")], ["names", T("이름", "Names")], ["both", T("번호 + 이름", "Numbers + names")]].map(([kind, label]) => `<button class="tab${kind === show ? " active" : ""}" type="button" data-show="${kind}" aria-pressed="${kind === show}">${label}</button>`).join("")}</div></div>`;
 const footnote = (one) => window.localNames.footnote(Object.entries(one.players).filter(([key]) => !one.here || one.here.has(key)).map(([, player]) => player).filter((player) => show !== "names" || !(SHARED ? player.called : player.name)));
@@ -153,7 +153,7 @@ function drawAll() {
   if (!one) { box.innerHTML = ""; return; }
   if (!one.games) { box.innerHTML = `<p class="hint">${T("경기를 하나 이상 선택하세요.", "Select at least one game.")}</p>`; return; }
   const rows = one.fives.map((row) => ({ ...row, team: "all", numbers: row.players, people: peopleOf(row.players.map((key) => one.players[key])) }));
-  if (SHARED) return fill(box, "all", `${lead()}<div class="g-tools met-pick">${showTabs()}</div>${table("all", [{ id: one.name, title: one.name, rows }], {})}${footnote(one)}${note(rows)}<p class="hint">${T("라인업을 누르면 경기별 기록과 계산 과정을, 항목 이름을 누르면 정렬된 기록을 볼 수 있습니다.", "Select a group to see its games and how its stats were calculated, or a column heading to sort.")} ${HOVER()} ${T("선수 이름은 '슛 위치' 탭에서 입력할 수 있습니다.", "Add player names in the Shot profiles tab.")}</p>`);
+  if (SHARED) return fill(box, "all", `${lead()}<div class="g-tools met-pick">${showTabs()}</div>${table("all", [{ id: one.name, title: one.name, rows }], {})}${footnote(one)}${note(rows)}<p class="hint">${T("라인업을 누르면 경기별 기록과 계산 과정을, 항목 이름을 누르면 정렬된 기록을 볼 수 있습니다.", "Select a lineup to see its games and how its stats were calculated, or a column heading to sort.")} ${HOVER()} ${T("선수 이름은 '슛 위치' 탭에서 입력할 수 있습니다.", "Add player names in the Shot profiles tab.")}</p>`);
   const note100 = T("공격권 100회당 득점입니다(득점 ÷ 공격권 × 100).", "Points scored per 100 possessions (points ÷ possessions × 100).");
   const facts = one.styles.defences, label = DEFENCE();
   const verdict = !facts.enough ? T(`수비별로 공격권이 ${ENOUGH_BALLS}회 이상 쌓여야 비교할 수 있습니다.`, `A comparison needs at least ${ENOUGH_BALLS} possessions against each defense.`)
@@ -166,7 +166,7 @@ function drawAll() {
     <td class="mix-cell"><i class="work-bar"><i style="width:${(100 * (row.scored || 0)) / most}%"></i></i></td></tr>`).join("")}</tbody></table></div><p class="hint">${verdict}</p>`;
   const pick = `${lead()}<div class="g-tools met-pick"><div class="g-sort"><label for="metDefence">${T("상대 수비", "Opponent defense")}</label><select id="metDefence">${[["", T("전체", "All")], ["zone", label.zone], ["man", label.man]].map(([kind, text]) => `<option value="${kind}"${kind === met ? " selected" : ""}>${text}</option>`).join("")}</select></div>${showTabs()}</div>`;
   if (met) return fill(box, "all", `${pick}${metTable(one, rows, note100)}${footnote(one)}`, summary);
-  fill(box, "all", `${pick}${table("all", [{ id: one.name, title: one.name, rows }], {})}${footnote(one)}${note(rows)}<p class="hint">${T("라인업을 누르면 계산 과정을, 항목 이름을 누르면 정렬된 기록을 볼 수 있습니다. 왼쪽 숫자는 평점 순위입니다.", "Select a group to see how its stats were calculated, or a column heading to sort. The number on the left is the rank by rating.")} ${HOVER()}</p>${nameless(one)}`, summary);
+  fill(box, "all", `${pick}${table("all", [{ id: one.name, title: one.name, rows }], {})}${footnote(one)}${note(rows)}<p class="hint">${T("라인업을 누르면 계산 과정을, 항목 이름을 누르면 정렬된 기록을 볼 수 있습니다. 왼쪽 숫자는 평점 순위입니다.", "Select a lineup to see how its stats were calculated, or a column heading to sort. The number on the left is the rank by rating.")} ${HOVER()}</p>${nameless(one)}`, summary);
 }
 /* The same groups against one defence only. What they allow does not depend on it, so there is no rating. */
 function metTable(one, rows, note100) {
@@ -180,7 +180,7 @@ function metTable(one, rows, note100) {
   return `<div class="table-scroll"><table class="stat-table fives-table"><tbody><tr class="team-head"><th class="name" translate="no">${safe(one.name)}</th>${head.map(([key, label, help]) => `<th${ariaSort(key, sortMet)}>${term(label, help, key, sortMet)}</th>`).join("")}</tr>${
     (unfolded.has(fold) ? listed : listed.slice(0, 2 * MOST)).map(line).join("")}${listed.length ? "" : `<tr><td class="none" colspan="4">${T("이 수비를 상대로 한 공격이 아직 없습니다.", "No possessions against this defense yet.")}</td></tr>`}${
     more > 0 ? `<tr><td class="none" colspan="4"><button class="btn ghost small" type="button" data-fold="${fold}" aria-expanded="${unfolded.has(fold)}">${unfolded.has(fold) ? T("간단히 보기", "Show fewer") : T(`${more}개 더 보기`, `Show ${more} more`)}</button></td></tr>` : ""}</tbody></table></div>
-    <p class="hint">${enough.length ? T(`공격권 ${ENOUGH_BALLS}회 미만인 라인업은 순위 없이 아래에 표시합니다.`, `Groups with fewer than ${ENOUGH_BALLS} possessions are listed last, without a rank.`) : T(`아직 이 수비를 상대로 공격권 ${ENOUGH_BALLS}회를 채운 라인업이 없어 순위를 매기지 않습니다.`, `No group has reached ${ENOUGH_BALLS} possessions against this defense yet, so there is no ranking.`)} ${
+    <p class="hint">${enough.length ? T(`공격권 ${ENOUGH_BALLS}회 미만인 라인업은 순위 없이 아래에 표시합니다.`, `Lineups with fewer than ${ENOUGH_BALLS} possessions are listed last, without a rank.`) : T(`아직 이 수비를 상대로 공격권 ${ENOUGH_BALLS}회를 채운 라인업이 없어 순위를 매기지 않습니다.`, `No lineup has reached ${ENOUGH_BALLS} possessions against this defense yet, so there is no ranking.`)} ${
       T("실점은 상대 수비와 관련이 없어 실점과 평점은 표시하지 않습니다.", "Points allowed do not depend on the opponent's defense, so they and the rating are not shown.")}</p>`;
 }
 document.addEventListener("team-stats", ({ detail }) => { shown.all = detail; drawAll(); });

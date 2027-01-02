@@ -7,9 +7,9 @@ const { api, toast, escapeHtml: safe, fmtTime, openJob, seekTo, goHome } = windo
 const { watchPlay, closePlay, keepPlay } = window.courtPlay;
 const T = (korean, english) => (window.courtLanguage() === "en" ? english : korean);
 const body = document.body, SHARED = body.classList.contains("shared");      // there: only plays the user named or confirmed
-const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (위치 불분명)", "Throw-in, line not clear"], press_break: ["프레스 돌파", "Press break"] };
+const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (위치 불분명)", "Throw-in (spot unclear)"], press_break: ["프레스 돌파", "Press break"] };
 // FIBA: a throw-in is taken from the sideline or from the endline (pipeline/play_kinds.py)
-const LINES = { sideline: ["사이드라인 드로인", "Sideline throw-in"], frontcourt_endline: ["엔드라인 드로인", "Frontcourt endline throw-in"], backcourt_endline: ["백코트 엔드라인 드로인", "Backcourt endline throw-in"] };
+const LINES = { sideline: ["사이드라인 드로인", "Sideline throw-in"], frontcourt_endline: ["엔드라인 드로인", "Endline throw-in"], backcourt_endline: ["백코트 엔드라인 드로인", "Backcourt endline throw-in"] };
 const opened = new Set();
 let alike = [], looking = false, teams = null, team = localStorage.getItem("cv-fives-team") || "LM", against = "", jobsSeen = "", stale = true, asking = false, learned = {};
 
@@ -29,7 +29,7 @@ const clock = (seconds) => fmtTime(Math.floor(seconds)).replace(/\.\d$/, "");
 const nameOf = (play) => play.name || (play.kind === "inbound" && LINES[play.line] ? T(...LINES[play.line]) : KINDS[play.kind] ? T(...KINDS[play.kind]) : T("직접 추가한 플레이", "Added by you"));
 const quarterOf = (play) => T(`${play.quarter}Q`, `Q${play.quarter}`);
 const FOUND_BY_RULE = ["Five", "L"]; // the other names were given by the user
-const times = (count) => T(`${count}번`, count === 1 ? "once" : `${count} times`);
+const times = (count) => T(`${count}번`, count === 1 ? "once" : count === 2 ? "twice" : `${count} times`);
 
 /* Set plays with a name first, then the others, each by how often. */
 function groupsOf(plays) {
@@ -74,7 +74,7 @@ function drawPage() {
     ${inOrder.length ? `<div class="book-list">${inOrder.map(({ key, label, plays, asks }) => {
     const open = opened.has(key), done = plays.filter((play) => play.finished), scored = done.filter((play) => play.points).length, broken = plays.length - done.length;
     return `<section class="book-group"><button class="book-head" type="button" data-group="${safe(key)}" aria-expanded="${open}"><b>${safe(label)}</b>
-        <span>${T(`${done.length}회 시도, ${scored ? `${scored}회 득점` : "득점 없음"}`, `Run ${times(done.length)}, scored ${times(scored)}`)}</span>
+        <span>${T(`${done.length}회 시도, ${scored ? `${scored}회 득점` : "득점 없음"}`, `Run ${times(done.length)}, ${scored ? `scored ${times(scored)}` : "no scores"}`)}</span>
         <span class="hint">${[broken ? T(`미완성 ${broken}회`, `${broken} not finished`) : "", asks.length ? T(`확인할 장면 ${asks.length}개`, `${asks.length} to check`) : ""].filter(Boolean).join(", ")}</span></button>
       ${open ? `<ul class="who-list">${plays.map((play) => row(play, false)).join("")}${asks.map((play) => row(play, true)).join("")}</ul>` : ""}</section>`;
   }).join("")}</div>` : `<p class="hint">${T("플레이북에 들어갈 플레이가 없습니다.", "No plays for the playbook here.")}</p>`}`;
@@ -94,8 +94,8 @@ function keepAlike(form) {
 function drawAlike(page, name) {
   const mine = alike.filter((group) => group.team === name);
   if (!mine.length && !looking) return;
-  page.insertAdjacentHTML("beforeend", `<section class="book-alike"><h2>${T("비슷한 플레이", "Look-alike plays")}</h2>
-    <p class="hint">${mine.length ? T("선수들의 움직임이 서로 비슷한 공격입니다. 같은 플레이라면 이름을 붙이세요. 플레이가 아닌 장면은 체크를 해제하세요.", "Possessions in which the players move alike. If it is a play, give it a name. Clear the box of any clip that does not belong.") : T("비슷한 플레이를 찾는 중입니다.", "Looking for plays that look alike.")}</p>
+  page.insertAdjacentHTML("beforeend", `<section class="book-alike"><h2>${T("비슷한 플레이", "Similar plays")}</h2>
+    <p class="hint">${mine.length ? T("선수들의 움직임이 서로 비슷한 공격입니다. 같은 플레이라면 이름을 붙이세요. 플레이가 아닌 장면은 체크를 해제하세요.", "Possessions where the players move in a similar way. If it is a play, give it a name. Uncheck any clip that does not belong.") : T("비슷한 플레이를 찾는 중입니다.", "Looking for similar plays.")}</p>
     ${mine.map((group) => [group, begun.get(keyOf(group)) || { off: [], name: "" }]).map(([group, kept]) => `<form class="book-group" data-alike="${alike.indexOf(group)}"><ul class="who-list">${group.plays.map((play, index) => `<li class="book-row"><input type="checkbox" name="play" value="${index}"${kept.off.includes(index) ? "" : " checked"} aria-label="${T("이 플레이에 포함", "Belongs to this play")}">
       <button class="btn ghost small" type="button" data-watch="${safe(play.job)}" data-at="${play.t}" data-end="${play.end}" data-title="${safe(`${name} vs ${play.against} ${quarterOf(play)} ${clock(play.t)}`)}">▶ ${clock(play.t)}</button>
       <span class="book-where"><span translate="no">vs ${safe(play.against)}${play.title ? `, ${safe(play.title)}` : ""}</span> ${quarterOf(play)}</span></li>`).join("")}</ul>
@@ -201,8 +201,8 @@ function drawLearned() {
   if (!learned.enough) { box.innerHTML = ""; return; }
   const { plays, games } = learned;
   box.innerHTML = `<h2>${T("리뷰에서 배운 것", "Learned from your reviews")}</h2><p class="hint">${learned.used
-    ? T(`${games}경기에서 확인한 플레이 ${plays}개로 학습했습니다. 이제 틀렸을 가능성이 큰 플레이를 먼저 물어봅니다.`, `Learned from ${plays} reviewed plays in ${games} games. Plays that are most likely wrong are now asked about first.`)
-    : T(`${games}경기에서 확인한 플레이 ${plays}개로 학습해 봤지만 더 낫지 않아 바꾸지 않았습니다.`, `Tried to learn from ${plays} reviewed plays in ${games} games. It was not better, so nothing was changed.`)}</p>`;
+    ? T(`${games}경기에서 확인한 플레이 ${plays}개로 학습했습니다. 이제 틀렸을 가능성이 큰 플레이를 먼저 물어봅니다.`, `Learned from ${plays} reviewed plays in ${games} games. The plays most likely to be wrong now come first.`)
+    : T(`${games}경기에서 확인한 플레이 ${plays}개로 학습해 봤지만 더 낫지 않아 바꾸지 않았습니다.`, `Tried to learn from ${plays} reviewed plays in ${games} games. The results did not improve, so nothing was changed.`)}</p>`;
 }
 async function loadLearned() {
   if (SHARED) return;

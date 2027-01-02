@@ -120,7 +120,7 @@ function courtSure() {
   box.innerHTML = series.map((sure) => `<i style="background:var(--${sure > SURE ? "good" : sure > 0.3 ? "warn" : "bad"})"></i>`).join("");
   $("#marksName").textContent = T("득점", "Scoring");
   $("#sureName").textContent = series.length ? T(`코트 인식 ${Math.round((1 - weak) * 100)}%`, `Court ${Math.round((1 - weak) * 100)}%`) : T("코트 인식", "Court");
-  box.title = T("빨간 구간은 코트를 알 수 없어 선수 위치와 플레이가 덜 정확합니다. 누르면 그 장면으로 갑니다", "In the red parts the court is not known: positions and plays are less accurate. Click to go there");
+  box.title = T("빨간 구간은 코트를 알 수 없어 선수 위치와 플레이가 덜 정확합니다. 누르면 그 장면으로 갑니다", "The court could not be located in the red parts, so positions and plays are less accurate there. Click to go there");
 }
 
 function words() {
@@ -136,7 +136,7 @@ function words() {
     button.classList.toggle("active", button.dataset.mode === mode);
     button.setAttribute("aria-pressed", button.dataset.mode === mode);
   });
-  $("#liveNote").textContent = T("이 장면에서는 선수 위치를 알 수 없습니다", "Player positions are not known in this shot");
+  $("#liveNote").textContent = T("이 장면에서는 선수 위치를 알 수 없습니다", "Player positions are unknown in this part");
   $("#overlayToggle + span").textContent = T("등번호와 박스", "Boxes");
   card.dataset.view = mode;
 }
