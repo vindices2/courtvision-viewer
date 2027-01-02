@@ -505,17 +505,20 @@
     const daysOf = (game) => new Set(onShelf(shelfOf(game)).map((each) => each.date)).size;
     const rows = await Promise.all(games.map(async (game) => {
       const whole = game.id && !clips[game.id] ? await wholeGame(game.id) : null, ids = whole ? quartersOf(game) : [];
-      const sum = whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
+      // some quarters are still to come: their points so far are no result of the game
+      const open = game.id && game.quarters.some((quarter) => !quarter.id);
+      const sum = open ? null : whole?.points.reduce((so_far, points) => so_far.map((value, side) => value + points[side]), [0, 0]);
+      const progress = open ? `<span class="s-open">분석 진행 중</span>` : "";
       if (home) {
         const first = clips[game.id] || clips[game.quarters.find((quarter) => clips[quarter.id])?.id];
         return `<a class="shared-game" href="${escape(linkTo(game.id || game.quarters.find((quarter) => quarter.id)?.id))}">
           ${first ? `<img alt="" loading="lazy" src="https://i.ytimg.com/vi/${escape(first.video)}/hqdefault.jpg" />` : ""}
           <span class="s-line" translate="no"><b>${pair(game)}</b>${sum ? `<b class="q-score">${sum[0]} : ${sum[1]}</b>` : ""}</span>
-          <span class="s-about">${about(game, daysOf(game) > 1 && dayOf(game))}</span></a>`;
+          <span class="s-about">${progress}${about(game, daysOf(game) > 1 && dayOf(game))}</span></a>`;
       }
       return `<div class="shared-game">
-        <div class="s-name"><b translate="no">${pair(game)}</b><span class="s-about"><span translate="no">${escape(cupOf(game))}</span> ${about(game, dayOf(game, true))}</span></div>
-        <nav class="quarter-nav" aria-label="쿼터">${game.id && whole ? button(game.id, "경기 전체", sum) : ""}${game.quarters.map((quarter) => (quarter.id
+        <div class="s-name"><b translate="no">${pair(game)}</b><span class="s-about"><span translate="no">${escape(cupOf(game))}</span> ${about(game, dayOf(game, true))} ${progress}</span></div>
+        <nav class="quarter-nav" aria-label="쿼터">${game.id && whole ? button(game.id, open ? "분석된 쿼터" : "경기 전체", sum) : ""}${game.quarters.map((quarter) => (quarter.id
           ? button(quarter.id, `${quarter.quarter}Q`, whole?.points[ids.indexOf(quarter.id)])
           : `<button type="button" class="btn" disabled title="아직 분석하지 않았습니다"><span>${quarter.quarter}Q</span></button>`)).join("")}</nav></div>`;
     }));

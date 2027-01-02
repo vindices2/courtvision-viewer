@@ -194,6 +194,7 @@ document.addEventListener("box-shown", async ({ detail }) => {
     const { fives } = await api(`/api/jobs/${id}/fives`);
     if (shown[`${place}Asked`] !== asked) return;   // another quarter, or a later correction
     shown[place] = { ...detail, rows: fives };
+    if (place === "quarter") document.dispatchEvent(new CustomEvent("fives-known", { detail: { id, rows: fives } }));   // app.js lists the substitutions
   } catch (_) { if (shown[`${place}Asked`] === asked) shown[place] = null; }
   drawBox(place);
 });

@@ -758,6 +758,7 @@ async function updateGame(id) {
   if (!game.scanning && !state.calibrating) placeCalibration(true);
   const key = JSON.stringify([jobs, game.teams]);
   $("#gameBox").classList.toggle("hidden", !done);
+  $("#gameBoxTitle").textContent = (game.sections || []).every((section) => section.job?.status === "completed") ? "경기 전체 박스스코어" : "분석된 쿼터 박스스코어";
   if (done && key !== before?.key) {
     await showGameBox(id, game.teams);
     if (id !== state.jobId) return;
@@ -1438,9 +1439,9 @@ function statRow(row, id) {
 }
 
 /* A moment the analysis left open: counted only once somebody has said what it was. */
-const ANSWER_LABEL = { shot: "슛 실패", pass: "패스", turnover: "턴오버", block: "블록슛", in_time: "버저 전에 던짐", late: "버저 후에 던짐", nothing: "해당 없음" };
-const answerLabel = ({ answer, events }) => (answer.startsWith("player_") ? eventPlayer(events[0]) : ANSWER_LABEL[answer] || teamName(answer));
-const QUESTION = { rebound: "슛이 빗나갔습니다. 리바운드는 누가 잡았나요?", board: "득점 장면을 확인하지 못해 어느 팀의 득점인지 알 수 없습니다. 점수판 왼쪽은 어느 팀인가요?", shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?", blocked: "이 슛은 블록된 건가요?", in_time: "쿼터 종료 버저가 울리기 전에 던진 슛인가요?" };
+const ANSWER_LABEL = { shot: "슛 실패", pass: "패스", turnover: "턴오버", block: "블록슛", in_time: "버저 전에 던짐", late: "버저 후에 던짐", violation: "위반", no_violation: "위반 아님", nothing: "해당 없음" };
+const answerLabel = ({ answer, events }) => (answer.startsWith("player_") ? eventPlayer(events[0]) : answer.startsWith("out_") ? `아웃, ${teamName(events[0].team)} 볼` : ANSWER_LABEL[answer] || teamName(answer));
+const QUESTION = { rebound: "슛이 빗나갔습니다. 리바운드는 누가 잡았나요?", board: "득점 장면을 확인하지 못해 어느 팀의 득점인지 알 수 없습니다. 점수판 왼쪽은 어느 팀인가요?", shot: "공이 골대 근처를 지나갔습니다. 슛이었나요?", block: "슛이 블록된 건가요, 공을 빼앗긴 건가요?", blocked: "이 슛은 블록된 건가요?", in_time: "쿼터 종료 버저가 울리기 전에 던진 슛인가요?", shot_clock: "샷클락이 0이 됐습니다. 샷클락 위반이었나요?", eight_seconds: "8초 안에 공이 센터 라인을 넘지 못한 것 같습니다. 8초 위반이었나요?" };
 function questionRow(question) {
   const means = (option) => option.events.map((event) => `${eventPlayer(event) || "?"} ${EVENT_LABEL[event.type]}`).join(" → ");
   if (question.question === "kept") return keptRow(question);
@@ -1454,14 +1455,24 @@ function questionRow(question) {
 }
 
 /* A correction that a new analysis left without a clear place (backend/corrections.py). */
-function keptLabel({ was }, option) {
-  const other = ({ about: [play] }) => `${fmtMoment(play.t)} ${eventPlayer(play)} ${EVENT_LABEL[play.type]}`;
-  return option.answer === "new" ? "새 분석 결과 유지" : option.answer === "mine" ? "내 수정을 별도 플레이로 추가"
+const keptOther = (play) => [fmtMoment(play.t), play.team && teamName(play.team), eventPlayer(play), eventLabel({ type: play.type })].filter(Boolean).join(" ");
+/* What the new analysis has there instead: the plays the buttons speak of, or others of that kind. */
+const SAME_PLAY_S = 2.5;         // as NEAR_S in corrections.py
+function keptInstead({ was, t, options }) {
+  const named = options.flatMap((option) => option.about || []);
+  const kind = (type) => (/^shot_/.test(type) ? "shot" : type);
+  return named.length ? named : (state.result?.events || []).filter((play) => play.source !== "manual" && kind(play.type) === kind(was.type) && Math.abs(play.t - t) <= SAME_PLAY_S);
+}
+function keptLabel(question, option) {
+  const { was } = question, instead = keptInstead(question).length;
+  const other = ({ about: [play] }) => keptOther(play);
+  return option.answer === "new" ? (instead ? "새 분석 결과 유지" : "내 수정 삭제") : option.answer === "mine" ? (instead ? "둘 다 유지" : "내 수정 유지")
     : `${was.removed ? "이 플레이 삭제" : "이 플레이를 내 수정으로 바꾸기"}: ${other(option)}`;
 }
 const optionLabel = (question, option) => (question.question === "kept" ? keptLabel(question, option) : answerLabel(option));
-const questionText = ({ question, was }) => (question !== "kept" ? [QUESTION[question] || ""]
-  : ["재분석 후 수정 내용을 어느 플레이에 적용할지 확실하지 않습니다.", "내 수정", EVENT_LABEL[was.type] || "", was.number != null ? `#${was.number}` : "", was.removed ? "삭제함" : ""]).filter(Boolean);
+const keptNew = (question) => { const plays = keptInstead(question); return plays.length ? plays.map(keptOther) : ["이 순간에 해당 플레이 없음"]; };
+const questionText = ({ question, was, t, options }) => (question !== "kept" ? [QUESTION[question] || ""]
+  : ["새 분석 결과가 내 수정과 다릅니다. 어느 쪽이 맞나요?", "내 수정", EVENT_LABEL[was.type] || "", was.number != null ? `#${was.number}` : "", was.removed ? "삭제함" : "", "새 분석", ...keptNew({ question, was, t, options })]).filter(Boolean);
 
 function keptRow(question) {
   const { was, options } = question;
@@ -1470,8 +1481,9 @@ function keptRow(question) {
   return `<div class="event-row ask" data-t="${question.t}" data-type="check" data-id="${question.id}">
       <span class="t">${fmtMoment(question.t)}</span>
       <div><span class="event-type check">확인 필요</span>${question.team ? ` · ${escapeHtml(teamName(question.team))}` : ""}
-        <p>재분석 후 수정 내용을 어느 플레이에 적용할지 확실하지 않습니다.</p>
+        <p>새 분석 결과가 내 수정과 다릅니다. 어느 쪽이 맞나요?</p>
         <p><span>내 수정</span>: <b><span>${EVENT_LABEL[was.type] || ""}</span>${who(was.number)}</b>${was.removed ? ` <span>삭제함</span>` : ""}</p>
+        <p><span>새 분석</span>: <b>${keptNew(question).map((part) => `<span>${escapeHtml(part)}</span>`).join(", ")}</b></p>
         <div class="ask-row">${question.team && !was.removed ? `<select data-asked aria-label="선수 선택"><option value="">미지정</option>${teamOptions(question.team, question.track_id)}</select>` : ""}
         ${options.map((option) => `<button class="btn ghost small" data-answer="${option.answer}">${escapeHtml(label(option))}</button>`).join("")}</div></div>
     </div>`;
@@ -1667,10 +1679,35 @@ $("#teamAs").addEventListener("click", ({ target }) => {
   renderEvents();
 });
 
+/* Who came in for whom, from the same fives as in the table of lineups (fives.js): not plays of
+   their own, so there is nothing to edit here. */
+function substitutions(rows) {
+  return ["home", "away"].flatMap((team) => {
+    const stints = rows.filter((row) => row.team === team)
+      .flatMap(({ numbers, stints = [] }) => stints.map(({ start }) => ({ start, numbers }))).sort((one, two) => one.start - two.start);
+    return stints.slice(1).map(({ start, numbers }, index) => {
+      const before = stints[index].numbers, not = (some) => (number) => !some.includes(number);
+      return { type: "substitution", t: start, team, came: numbers.filter(not(before)), left: before.filter(not(numbers)) };
+    }).filter(({ came }) => came.length);
+  });
+}
+document.addEventListener("fives-known", ({ detail: { id, rows } }) => {
+  if (id !== state.jobId) return;
+  state.subs = { id, list: substitutions(rows) };
+  renderEvents();
+});
+const shirtsOf = (numbers) => numbers.map((number) => `#${number}`).join(" ");
+const subRow = ({ t, team, came, left }) => `
+    <div class="event-row sub" data-t="${t}" data-type="substitution" title="영상에 보인 선수들로 추정한 교체 시각입니다">
+      <span class="t">${fmtMoment(t)}</span>
+      <span class="what">${state.teamAs === "color" ? `<i class="team-dot ${team}"></i>` : `<span class="row-team" translate="no">${escapeHtml(teamName(team))}</span> `}<span class="event-type">선수 교체</span> <span translate="no">IN ${shirtsOf(came)} · OUT ${shirtsOf(left)}</span></span>
+    </div>`;
+
 function renderEvents() {
   const list = $("#eventList");
   const filter = state.eventFilter;
-  const events = state.events
+  const subs = state.subs?.id === state.jobId && (!filter || filter === "substitution") ? state.subs.list : [];
+  const events = [...subs, ...state.events].sort((one, two) => one.t - two.t)     // at one moment the substitution comes first
     .filter((event) => !filter || (filter === "nobody" ? nobodyOn(event) : event.type === filter))
     .filter((event) => !state.teamFilter || event.team === state.teamFilter)
     .filter((event) => event.type !== "pass" || filter === "pass");
@@ -1683,7 +1720,7 @@ function renderEvents() {
     return;
   }
   const score = runningScore();
-  list.innerHTML = events.map((event) => (event.type === "check" ? questionRow(event) : `
+  list.innerHTML = events.map((event) => (event.type === "check" ? questionRow(event) : event.type === "substitution" ? subRow(event) : `
     <div class="event-row ${wentIn(event) ? "basket" : event.type === "inbound" || event.type === "pass" ? "quiet" : ""}" data-t="${event.t}" data-type="${event.type}" data-id="${event.id}" title="${escapeHtml(wholeLine(event))}">
       <span class="t">${fmtMoment(event.t)}</span>
       <span class="what">${!event.team ? "" : state.teamAs === "color" ? `<i class="team-dot ${event.team}"></i>` : `<span class="row-team" translate="no">${escapeHtml(teamName(event.team))}</span> `}<b>${escapeHtml(eventPlayer(event))}</b>
@@ -2477,7 +2514,7 @@ function renderPlays() {
 
 // what belongs in the playbook and why the rest does not: pipeline/play_kinds.py
 const KIND_LABEL = {
-  set: "세트 플레이", inbound: "드로인 (위치 불분명)", fast_break: "속공", press_break: "프레스 돌파",
+  set: "세트 플레이", inbound: "드로인 (위치 불분명)", fast_break: "속공", press_break: "프레스 돌파", handoff: "핸드오프 플레이일 수 있음",
   free_throws: "자유투", second_chance: "세컨드 찬스", lost: "슛 전에 공을 잃음", unclear: "화면에 잘 보이지 않음", open: "정해진 움직임 없음",
 };
 

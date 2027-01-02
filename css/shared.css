@@ -47,7 +47,7 @@ youtube-video, youtube-video iframe { display: block; width: 100%; height: 100%;
 .shelf a:hover b:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .s-line { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .s-line b, .s-name b { font-weight: 600; }
 .s-about { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--muted); font-size: 14px; }
-.q-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.q-score { white-space: nowrap; font-variant-numeric: tabular-nums; } .s-open { color: var(--text); }
 /* one game: its name and its quarters in one row */
 .shared:not(.home) #sharedGames { padding: 10px 16px; }
 .shared:not(.home) #sharedList { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }

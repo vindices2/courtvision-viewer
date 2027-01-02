@@ -7,7 +7,7 @@ const { api, toast, escapeHtml: safe, fmtTime, openJob, seekTo, goHome } = windo
 const { watchPlay, closePlay, keepPlay } = window.courtPlay;
 const T = (korean, english) => (window.courtLanguage() === "en" ? english : korean);
 const body = document.body, SHARED = body.classList.contains("shared");      // there: only plays the user named or confirmed
-const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (위치 불분명)", "Throw-in (spot unclear)"], press_break: ["프레스 돌파", "Press break"] };
+const KINDS = { fast_break: ["속공", "Fast break"], inbound: ["드로인 (위치 불분명)", "Throw-in (spot unclear)"], press_break: ["프레스 돌파", "Press break"], handoff: ["핸드오프 플레이", "Handoff play"] };
 // FIBA: a throw-in is taken from the sideline or from the endline (pipeline/play_kinds.py)
 const LINES = { sideline: ["사이드라인 드로인", "Sideline throw-in"], frontcourt_endline: ["엔드라인 드로인", "Endline throw-in"], backcourt_endline: ["백코트 엔드라인 드로인", "Backcourt endline throw-in"] };
 const opened = new Set();

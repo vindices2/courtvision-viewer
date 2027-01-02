@@ -917,6 +917,7 @@ body:not(.has-result) #tabReview > :not(#calibSlot, #reviewSlot), body:not(.job-
 @media (max-width: 1000px) { .g-cup small { margin-top: 0; } .g-cup { row-gap: 0; } }
 @media (max-width: 768px) { .quarter-card { padding: 10px 12px; } .quarter-card :is(.quarter-name, .quarter-head, .tabs) { flex: 1 0 100%; } .quarter-card .tabs { margin: 0; } #mainTabs .tab { flex: 1 1 0; } .video-track { gap: 2px 8px; font-size: 12px; } #videoTime { white-space: normal; width: 62px; } }
 #playJob { display: none; } @media (max-width: 1000px) { .g-cup { grid-template-columns: minmax(0, auto) auto !important; } .g-cup span:first-child { white-space: normal; } }
+.event-row.sub { min-height: 22px; font-size: 12px; color: var(--muted); } .event-row.sub .t { font-size: 12px; }   /* must not bury the plays */
 .event-row.picked { align-items: start; padding-block: 7px; } .event-row.picked .what { white-space: normal; }
 @media (max-width: 768px) { .quarter-card .quarter-name { flex: 1 1 0; } }
 /* the graphics cards, always in the top bar */
